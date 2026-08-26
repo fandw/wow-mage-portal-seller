@@ -182,3 +182,76 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         HandleCandidate("whisper", text, sender)
     end
 end)
+
+-- Names of the currently enabled message sources, for the status line.
+local function EnabledSourceNames()
+    local names = {}
+    for _, sourceKey in ipairs({ "channel", "say", "yell", "whisper" }) do
+        if MagePortalSellerDB.sources[sourceKey] then
+            names[#names + 1] = sourceKey
+        end
+    end
+    return names
+end
+
+-- Removes the first exact match from an array. Returns true if it removed one.
+local function RemoveFromArray(array, value)
+    for index = 1, #array do
+        if array[index] == value then
+            table.remove(array, index)
+            return true
+        end
+    end
+    return false
+end
+
+SLASH_MAGEPORTALSELLER1 = "/mps"
+SlashCmdList["MAGEPORTALSELLER"] = function(input)
+    local db = MagePortalSellerDB
+    local command, rest = input:match("^(%S*)%s*(.-)%s*$")
+    command = command:lower()
+
+    if command == "" then
+        Print(string.format("enabled=%s cooldown=%ds rate=%d/min sources=%s",
+            tostring(db.enabled), db.inviteCooldownSeconds,
+            db.maxInvitesPerMinute, table.concat(EnabledSourceNames(), ",")))
+    elseif command == "on" then
+        db.enabled = true
+        Print("enabled")
+    elseif command == "off" then
+        db.enabled = false
+        Print("disabled")
+    elseif command == "test" then
+        local matched, reason, confidence = Matcher.Evaluate(rest, db)
+        Print(string.format("%q -> matched=%s reason=%s confidence=%s",
+            rest, tostring(matched), reason, confidence))
+    elseif command == "cd" then
+        local seconds = tonumber(rest)
+        if seconds then
+            db.inviteCooldownSeconds = seconds
+            Print("cooldown set to " .. seconds .. "s")
+        else
+            Print("usage: /mps cd <seconds>")
+        end
+    elseif command == "list" then
+        Print("veto: " .. table.concat(db.vetoTerms, ", "))
+    elseif command == "veto" then
+        local action, term = rest:match("^(%S*)%s*(.-)%s*$")
+        action = action:lower()
+        term = term:lower()
+        if action == "add" and term ~= "" then
+            db.vetoTerms[#db.vetoTerms + 1] = term
+            Print("veto added: " .. term)
+        elseif action == "del" and term ~= "" then
+            if RemoveFromArray(db.vetoTerms, term) then
+                Print("veto removed: " .. term)
+            else
+                Print("not in veto list: " .. term)
+            end
+        else
+            Print("usage: /mps veto add|del <text>")
+        end
+    else
+        Print("commands: on | off | test <text> | veto add|del <text> | list | cd <seconds>")
+    end
+end
