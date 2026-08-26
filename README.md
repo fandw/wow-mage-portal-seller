@@ -20,11 +20,33 @@ Then `/reload` or restart the client.
 |---------|--------|
 | `/mps` | status: enabled, cooldown, rate limit, watched sources |
 | `/mps on` / `/mps off` | master toggle |
+| `/mps dry` | toggle dry run; `/mps dry on` / `/mps dry off` to be explicit |
 | `/mps test <text>` | run the matcher on some text, invite nobody |
 | `/mps veto add <text>` | stop matching messages containing this text |
 | `/mps veto del <text>` | undo the above |
 | `/mps list` | print the veto list |
 | `/mps cd <seconds>` | per-player invite cooldown, default 300 |
+
+## First session
+
+The addon ships live: a match sends the invite immediately. Matching is
+loose by design, so the first evening is where you find out which lines in
+your Trade channel misfire — and finding out by inviting strangers is a
+poor way to learn.
+
+The recommended way in:
+
+1. `/mps dry on`. Every line that would have been invited now prints as
+   `MPS [dry] would invite ...` and nothing is sent. Neither throttle
+   records anything either, so a busy hour cannot quietly hide later
+   misfires behind the rate limit.
+2. Park somewhere busy for an evening and read the log. Copy out the lines
+   that should not have matched.
+3. Tune them away — see below.
+4. `/mps dry off` and sell.
+
+Dry run is off by default. It is a recommendation, not a training-wheels
+requirement, and it survives a `/reload` once you set it.
 
 ## Tuning
 

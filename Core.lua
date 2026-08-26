@@ -6,6 +6,7 @@ local Config = MagePortalSeller.Config
 -- alertSoundId has been verified in-game: see Task 8 for the probe results.
 local defaultSettings = {
     enabled = true,
+    dryRun = false,
     inviteCooldownSeconds = 300,
     maxInvitesPerMinute = 6,
     alertSoundId = SOUNDKIT.IG_QUEST_LIST_COMPLETE,
@@ -107,6 +108,15 @@ local function HandleCandidate(sourceKey, text, sender)
     if PruneAndCheckThrottle(shortName, now) then return end
     if IsGroupUnavailable(shortName) then return end
 
+    -- Dry run reports what it would have done and touches nothing else: no
+    -- invite, and no throttle entry, so an evening of watching cannot run the
+    -- rate limiter out and hide the next misfire.
+    if db.dryRun then
+        Print(string.format("[dry] would invite %s (%s/%s) via %s: %s",
+            sender, reason, confidence, sourceKey, text))
+        return
+    end
+
     C_PartyInfo.InviteUnit(sender)
     RecordInvite(shortName, now)
     PlaySound(MagePortalSellerDB.alertSoundId)
@@ -174,8 +184,9 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
     command = command:lower()
 
     if command == "" then
-        Print(string.format("enabled=%s cooldown=%ds rate=%d/min sources=%s",
-            tostring(db.enabled), db.inviteCooldownSeconds,
+        Print(string.format(
+            "enabled=%s dry=%s cooldown=%ds rate=%d/min sources=%s",
+            tostring(db.enabled), tostring(db.dryRun), db.inviteCooldownSeconds,
             db.maxInvitesPerMinute, table.concat(EnabledSourceNames(), ",")))
     elseif command == "on" then
         db.enabled = true
@@ -183,6 +194,19 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
     elseif command == "off" then
         db.enabled = false
         Print("disabled")
+    elseif command == "dry" then
+        local setting = rest:lower()
+        if setting == "on" then
+            db.dryRun = true
+        elseif setting == "off" then
+            db.dryRun = false
+        elseif setting == "" then
+            db.dryRun = not db.dryRun
+        else
+            Print("usage: /mps dry [on|off]")
+            return
+        end
+        Print("dry run " .. (db.dryRun and "on" or "off"))
     elseif command == "test" then
         local matched, reason, confidence = Matcher.Evaluate(rest, db)
         Print(string.format("%q -> matched=%s reason=%s confidence=%s",
@@ -214,6 +238,7 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
             Print("usage: /mps veto add|del <text>")
         end
     else
-        Print("commands: on | off | test <text> | veto add|del <text> | list | cd <seconds>")
+        Print("commands: on | off | dry [on|off] | test <text> | " ..
+            "veto add|del <text> | list | cd <seconds>")
     end
 end
