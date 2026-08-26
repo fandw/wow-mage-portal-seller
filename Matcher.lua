@@ -6,7 +6,7 @@ MagePortalSeller = MagePortalSeller or {}
 local Matcher = {}
 MagePortalSeller.Matcher = Matcher
 
--- The word lists shipped as defaults. Core copies these into SavedVariables,
+-- The word lists shipped as defaults. Config copies these into SavedVariables,
 -- and the offline tests run against these exact lists rather than fixtures.
 Matcher.defaultLists = {
     subjectKeywords = {

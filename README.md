@@ -28,7 +28,7 @@ Then `/reload` or restart the client.
 
 | Command | Effect |
 |---------|--------|
-| `/mps` | status: enabled, cooldown, rate limit, watched sources |
+| `/mps` | status: enabled, dry run, cooldown, rate limit, sources |
 | `/mps on` / `/mps off` | master toggle |
 | `/mps dry` | toggle dry run; `/mps dry on` / `/mps dry off` to be explicit |
 | `/mps test <text>` | run the matcher on some text, invite nobody |
