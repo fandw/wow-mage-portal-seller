@@ -36,8 +36,11 @@ documentation and memory suggest.
 | `InviteUnit` global | **nil** | Must NOT be used. Calling it throws "attempt to call a nil value". |
 | `C_PartyInfo.InviteUnit` | function | The only invite API. Used unconditionally, no fallback probe. |
 | `SOUNDKIT.READY_CHECK` | 8960 | `SOUNDKIT` table exists and is usable for named sound IDs. |
+| `SOUNDKIT.IG_QUEST_LIST_COMPLETE` | 878 | The shipped alert sound. |
+| `SOUNDKIT.AUCTION_WINDOW_OPEN` | 5274 | Verified alternative; unused. |
 | Lua frontier pattern `%f` | works | `("wtb port to shatt"):find("%f[%a]port%f[%A]")` returns `5 8`; `("important report")` returns nil. Word-boundary matching is sound. |
-| `GetNumGroupMembers`, `IsInRaid` | functions | Modern names, available. Guards can use them directly. |
+| `GetNumGroupMembers` | function | Modern name, available (not the 5.x-era `GetNumPartyMembers`). Party-full guard uses it directly. **Counts accepted members only** — a player who has been sent an invite but has not clicked Accept is not in the count. |
+| `IsInRaid` | function | Available. Raid guard uses it directly. |
 
 ### CHAT_MSG_CHANNEL argument layout
 
@@ -79,12 +82,21 @@ arg2 = sender, with no channel argument.
 mage-portal-seller/
 ├── MagePortalSeller.toc
 ├── Matcher.lua
+├── Config.lua
 ├── Core.lua
 ├── tests/matcher_test.lua
+├── tests/config_test.lua
 └── README.md
 ```
 
-Load order in the TOC is `Matcher.lua` then `Core.lua`.
+Load order in the TOC is `Matcher.lua`, `Config.lua`, `Core.lua`.
+
+`Config.lua` holds the saved-variable helpers. It carries the same hard
+constraint as `Matcher.lua` — **no WoW global** — for the same reason: the
+backfill rules decide whether a shipped tuning edit ever reaches the game,
+and that has to be provable outside the client. `Core.lua` cannot be
+`dofile`'d (it touches `SOUNDKIT` and `CreateFrame`), so anything testable
+that lives in it is untestable in practice.
 
 ### Matcher.lua
 
@@ -120,11 +132,16 @@ Evaluated against a lowercased copy of the message.
 **Stage 1 — subject required.** The message must contain a portal token on
 word boundaries, using `%f[%a]<word>%f[%A]`:
 
-    portal, portals, port, ports, prt, prts
+    portal, portals, port, ports, porting, prt, prts, teleport, teleports
 
 Word boundaries are load-bearing. A plain substring search for `port` matches
 *important*, *reported*, *support*, *teleporter*, and *airport*. If no subject
 token is present, return `false, "no-subject"`.
+
+`teleport` earns its place because `wtb teleport to shattrath` states its
+intent perfectly and would otherwise die at Stage 1. `tp` and typo-forms are
+deliberately excluded: too short and too collision-prone to survive a word
+boundary usefully.
 
 **Stage 2 — buy markers win.** Buy markers and veto terms are matched as
 **plain substrings** (`string.find(text, term, 1, true)`), not patterns. This
@@ -132,27 +149,43 @@ matters: `s>` in the veto list, and any term a user adds later containing
 `-`, `%`, `(` or `.`, would be misparsed as a Lua pattern otherwise. Only
 Stage 1 subject tokens use pattern matching, and only for word boundaries.
 
-If the message contains any of these multi-word markers, the message matches immediately and the veto list is not
-consulted:
+The match must nevertheless **begin on a word boundary**. That check is done
+on the character preceding the match position rather than expressed in the
+pattern, which keeps the plain search intact. Without it `any mage` fires
+inside *many mages* and invites ordinary chatter at strong confidence. Only
+the start is anchored, so `sell` still covers `selling`.
 
-    wtb, lf port, lf a port, lf mage, looking for a port, looking for port,
-    need port, need a port, anyone selling port, anyone sell port,
-    who sells port, who is selling port, can i get a port, any mage
+If the message contains any of these markers, it matches immediately and the
+veto list is not consulted:
+
+    wtb, lf port, lf a port, lf mage port, lf a mage port,
+    looking for a port, looking for port, need port, need a port,
+    anyone selling port, anyone sell port, who sells port,
+    who is selling port, can i get a port, any mage port,
+    any mage with a port, any mage for a port, sell me a port,
+    sells port, who sell port
 
 Markers are deliberately multi-word and portal-adjacent. A bare `need` or
-`lf` would fire on unrelated trade chatter. This tier exists because
-`anyone selling portals?` is a customer, and a veto-first design would
-wrongly kill it on the word `selling`.
+`lf` would fire on unrelated trade chatter, and a bare `lf mage`/`any mage`
+reads as a group forming at the Dark Portal at least as often as a customer.
+This tier exists because `anyone selling portals?` is a customer, and a
+veto-first design would wrongly kill it on the word `selling` — as it also
+would `can someone sell me a port` and `which mage sells ports?`.
 
 **Stage 3 — veto.** For messages with no buy marker, any of these terms
 kills the match. Returns `false, "veto:<term>"`:
 
-    wts, s>, sell, for sale, portals up, port up, offering,
-    dark portal, portal room, recruiting
+    wts, s>, sell, for sale, portals up, port up, offering port,
+    offering ports, dark portal, portal room, recruiting
 
 Because these are substrings, `sell` already covers `selling`, `sells` and
 `seller`; listing those separately would just be noise in a list the seller
 edits by hand.
+
+`offering` is qualified rather than bare. It was listed to catch competitor
+adverts (`offering ports 3g`), but buyers offer gold at least as often as
+sellers offer ports, and `offering 10g for a portal to shattrath` is the
+highest-intent line in the channel.
 
 `dark portal` and `portal room` are locations, not requests. `recruiting`
 catches guild adverts from guilds with `Portal` in the name.
@@ -183,7 +216,17 @@ message; only a successful invite prints.
 8. Not `IsInRaid()`
 9. `GetNumGroupMembers() < 5`
 10. Sender is not already in the player's group
-11. `C_PartyInfo.InviteUnit(fullName)`, record timestamp, play sound, print
+11. If `db.dryRun`: print what would have been invited and stop here
+12. `C_PartyInfo.InviteUnit(fullName)`, record timestamp, play sound, print
+
+**Dry run.** `db.dryRun` sits at the invite site, after every guard, and
+returns without inviting and without recording either throttle. Leaving the
+throttles untouched is the point: a long watch would otherwise exhaust the
+rate limiter and hide the misfires the seller is there to collect.
+
+It ships `false`. The seller asked for immediate auto-invite, so shipping
+dry-by-default would silently not do what was asked; it is recommended in
+the README for the first session instead of imposed.
 
 **Throttles.** Two, doing different jobs.
 
@@ -212,6 +255,7 @@ result in the default chat frame.
 ```lua
 {
   enabled              = true,
+  dryRun               = false,
   inviteCooldownSeconds= 300,
   maxInvitesPerMinute  = 6,
   alertSoundId         = <see note below>,
@@ -223,9 +267,34 @@ result in the default chat frame.
 }
 ```
 
-Defaults are deep-copied into the DB on first load, and missing keys are
-back-filled on later loads so an added setting does not require wiping saved
-variables.
+### Backfill semantics
+
+`Config.BackfillDefaults` runs on **every** `ADDON_LOADED`, not only the
+first. Missing keys are filled in from the defaults so an added setting does
+not require wiping saved variables; existing values are left alone, tested
+with `target[key] == nil` rather than falsiness, so a saved `enabled = false`
+survives a reload.
+
+Arrays are the exception to key-by-key merging, and they split in two. This
+distinction is mandatory, not an implementation detail:
+
+- **User-owned lists** — `watchedChannelPrefixes`, `vetoTerms`. Edited in
+  game, via `/mps veto add|del`. Copied wholesale when absent and otherwise
+  never touched. A key-by-key merge would resurrect a deleted entry: removal
+  shifts every later index down, so the default at the vacated index reappears
+  on the next login.
+- **Code-owned lists** — `subjectKeywords`, `buyMarkers`. Edited in
+  `Matcher.lua`, never in game. Overwritten from the defaults on every load,
+  with a copy rather than an alias.
+
+Treating the code-owned lists as user-owned is a silent, permanent failure,
+not a cosmetic one. `Matcher.Evaluate(text, db)` reads the **DB copy**, so
+those lists would freeze at whatever shipped on the seller's first login and
+every later edit to `Matcher.lua` would be inert — including the one fix the
+README directs the seller to for a `buy-marker` false positive, which
+`/mps veto add` cannot reach either. That whole class of misfire would have
+no user-reachable fix at all, and the test corpus would stop describing the
+shipped product.
 
 Guild chat is not watched. `CHAT_MSG_GUILD` is not registered.
 
@@ -234,16 +303,9 @@ edit. `SOUNDKIT.READY_CHECK` was rejected as the default despite being loud
 and distinctive: it is the raid ready-check gong, and hearing it would make
 the seller look at the wrong part of the screen.
 
-**Open item.** Only `SOUNDKIT.READY_CHECK` (8960) has been confirmed to exist
-on this client. The intended default, `SOUNDKIT.IG_QUEST_LIST_COMPLETE`, has
-not been verified and must not be written into the code on the strength of
-memory — the `InviteUnit` finding above is precisely what that costs. Verify
-first with:
-
-    /run print(tostring(SOUNDKIT.IG_QUEST_LIST_COMPLETE), tostring(SOUNDKIT.AUCTION_WINDOW_OPEN))
-
-If it resolves to a number, use it. If nil, fall back to whichever of the two
-does resolve, and failing both, ship 8960 with a comment.
+**Resolved.** The probe was run: `SOUNDKIT.IG_QUEST_LIST_COMPLETE` = 878 and
+`SOUNDKIT.AUCTION_WINDOW_OPEN` = 5274. The former is the shipped default and is
+written as the named constant, not the raw number.
 
 ## Slash commands
 
@@ -251,6 +313,7 @@ does resolve, and failing both, ship 8960 with a comment.
 |---------|--------|
 | `/mps` | print status: enabled, cooldown, rate limit, watched sources |
 | `/mps on` / `/mps off` | toggle `db.enabled` |
+| `/mps dry` | toggle `db.dryRun`; `/mps dry on` / `/mps dry off` to set it |
 | `/mps test <text>` | run the matcher, print matched/reason/confidence, invite nobody |
 | `/mps veto add <text>` | append to `vetoTerms` |
 | `/mps veto del <text>` | remove from `vetoTerms` |
@@ -260,7 +323,11 @@ does resolve, and failing both, ship 8960 with a comment.
 Runtime editing is provided for the **veto list only**. Subject keywords and
 buy markers change roughly never and are edited in the file; veto terms are
 what the seller will want to add the moment something starts misfiring,
-without a `/reload`.
+without a `/reload`. This split is exactly the one the backfill enforces: the
+list edited in game is preserved, the lists edited in the file are refreshed
+from it. A `buy-marker` false positive is therefore fixed in `Matcher.lua`
+and nowhere else — `/mps veto add` cannot reach it, because Stage 2 returns
+before the veto list is read.
 
 `/mps test` is the in-game half of the tuning loop: paste a line that just
 misfired, see the verdict, no invite goes out.
@@ -282,6 +349,10 @@ Corpus covers, at minimum:
 - `any mage for a port to IF?`
 - `anyone selling portals to shatt?` (buy marker beats the `selling` veto)
 - `portal to darnassus? will tip`
+- `wtb teleport to shattrath` (`teleport` is a subject token)
+- `can someone sell me a port to shatt` (buy marker beats the `sell` veto)
+- `which mage sells ports?` (buy marker beats the `sell` veto)
+- `offering 10g for a portal to shattrath` (a buyer, not an advert)
 
 *Should not match*
 - `WTS Portals to Shattrath 3g pst` (veto: wts)
@@ -289,17 +360,27 @@ Corpus covers, at minimum:
 - `anyone at the dark portal yet` (veto: dark portal)
 - `meet me in the portal room` (veto: portal room)
 - `<Portal> is recruiting raiders` (veto: recruiting)
+- `offering ports 3g pst` (veto: offering port — the advert still dies)
 - `that quest is important` (no subject — word boundary)
 - `need a teleporter for the machine` (no subject — word boundary)
 - `375 Tailor LFW blahblah` (no subject; the live sample captured above)
+- `how many mages are selling ports rn` (`any mage` must not fire mid-word)
+- `LF mage for Ramparts, summon at the dark portal` (a group, not a customer)
+- `any mage able to summon us to the dark portal` (a group, not a customer)
 
 Every false positive encountered in game is added to the corpus before the
 veto list is changed, so a given mistake cannot regress.
 
+`tests/config_test.lua`, same harness, covers `Config.lua`: fresh install,
+independence from the shipped tables, scalar backfill, the code-owned upgrade
+path, the user-owned deletion path, and `enabled = false` surviving a load.
+
 **Core.lua is not unit-tested.** It is WoW API glue; mocking the event system
 and `C_PartyInfo` to prove a call happens would cost more than it is worth and
 would test the mock. It is verified in game, with `/mps test` covering the
-matcher half of its behaviour.
+matcher half of its behaviour. The parts of it that were pure logic rather
+than glue — the backfill rules — were moved to `Config.lua` so they could be
+tested at all.
 
 ## Non-goals
 
@@ -317,8 +398,22 @@ Deliberately excluded. Each is cheap to add later if asked.
 
 **Unwanted invites.** Loose matching plus immediate invite means misfires land
 on strangers. The global rate limiter, the per-player cooldown and the veto
-list exist for this; `/mps test` allows tuning without collateral damage. The
-addon should be watched, not left unattended, during its first session.
+list exist for this; `/mps test` allows tuning without collateral damage, and
+`/mps dry on` collects a whole evening of misfires without sending anything.
+The addon should be watched, not left unattended, during its first session.
+
+**Competitor adverts.** A verb-less advert — `Portals to Shattrath 3g pst`,
+`mage ports 4g pst` — matches at `loose-subject` and invites the competing
+mage. Nothing in the line distinguishes seller from buyer except the missing
+verb. This is the accepted price of loose matching; the seller vetoes to
+taste. No starter terms ship for it, because strings like `g pst` appear in
+genuine buyer lines too.
+
+**Throttle state is in memory.** Both throttles reset on `/reload`.
+
+**Party-full guard undercounts.** `GetNumGroupMembers` counts accepted
+members only, so under a burst there can be more outstanding invites than
+free party slots. The extras simply fail.
 
 **TOC interface number.** 20506, derived from the confirmed 2.5.6 client. If
 wrong, the addon shows as out of date and needs "Load out of date AddOns"
