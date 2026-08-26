@@ -5,4 +5,5 @@
 ## SavedVariables: MagePortalSellerDB
 
 Matcher.lua
+Config.lua
 Core.lua
