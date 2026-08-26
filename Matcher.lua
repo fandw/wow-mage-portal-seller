@@ -10,7 +10,12 @@ MagePortalSeller.Matcher = Matcher
 -- and the offline tests run against these exact lists rather than fixtures.
 Matcher.defaultLists = {
     subjectKeywords = { "portal", "portals", "port", "ports", "prt", "prts" },
-    buyMarkers = {},
+    buyMarkers = {
+        "wtb", "lf port", "lf a port", "lf mage", "looking for a port",
+        "looking for port", "need port", "need a port",
+        "anyone selling port", "anyone sell port", "who sells port",
+        "who is selling port", "can i get a port", "any mage",
+    },
     vetoTerms = {
         "wts", "s>", "sell", "for sale", "portals up", "port up",
         "offering", "dark portal", "portal room", "recruiting",
@@ -48,6 +53,10 @@ function Matcher.Evaluate(text, lists)
 
     if not Matcher.HasSubjectToken(loweredText, lists.subjectKeywords) then
         return false, "no-subject", "weak"
+    end
+
+    if Matcher.FindPlainTerm(loweredText, lists.buyMarkers) then
+        return true, "buy-marker", "strong"
     end
 
     local vetoTerm = Matcher.FindPlainTerm(loweredText, lists.vetoTerms)
