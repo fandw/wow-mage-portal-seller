@@ -56,8 +56,10 @@ end
 -- Fresh install: an empty DB comes out complete.
 local freshDatabase = {}
 Config.BackfillDefaults(freshDatabase, ShippedDefaults())
-expectEqual("fresh install copies scalars", freshDatabase.inviteCooldownSeconds, 300)
-expectEqual("fresh install copies nested scalars", freshDatabase.sources.whisper, true)
+expectEqual("fresh install copies scalars",
+    freshDatabase.inviteCooldownSeconds, 300)
+expectEqual("fresh install copies nested scalars",
+    freshDatabase.sources.whisper, true)
 expectArray("fresh install copies buyMarkers",
     freshDatabase.buyMarkers, Matcher.defaultLists.buyMarkers)
 expectArray("fresh install copies vetoTerms",
@@ -100,7 +102,8 @@ Config.BackfillDefaults(databaseWithOldWordLists, ShippedDefaults())
 expectArray("a shipped buyMarkers change reaches an existing database",
     databaseWithOldWordLists.buyMarkers, Matcher.defaultLists.buyMarkers)
 expectArray("a shipped subjectKeywords change reaches an existing database",
-    databaseWithOldWordLists.subjectKeywords, Matcher.defaultLists.subjectKeywords)
+    databaseWithOldWordLists.subjectKeywords,
+    Matcher.defaultLists.subjectKeywords)
 
 -- ...and the refreshed list must still be a copy, not an alias.
 databaseWithOldWordLists.buyMarkers[1] = "mutation-probe"

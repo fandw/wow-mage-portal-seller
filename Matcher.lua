@@ -55,8 +55,8 @@ function Matcher.FindPlainTerm(loweredText, terms)
         while true do
             local matchStart = loweredText:find(term, searchStart, true)
             if not matchStart then break end
-            local precedingCharacter = loweredText:sub(matchStart - 1, matchStart - 1)
-            if not precedingCharacter:match("%a") then
+            local indexBefore = matchStart - 1
+            if not loweredText:sub(indexBefore, indexBefore):match("%a") then
                 return term
             end
             searchStart = matchStart + 1

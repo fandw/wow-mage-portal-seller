@@ -2,8 +2,12 @@ local addonName, MagePortalSeller = ...
 local Matcher = MagePortalSeller.Matcher
 local Config = MagePortalSeller.Config
 
--- Settings copied into MagePortalSellerDB the first time the addon loads.
--- alertSoundId has been verified in-game: see Task 8 for the probe results.
+-- The shipped defaults. Config.BackfillDefaults merges these into
+-- MagePortalSellerDB on every ADDON_LOADED, not just the first: missing keys
+-- are filled in, saved values are left alone, and the code-owned word lists
+-- are refreshed. See Config.lua for which lists are which.
+-- alertSoundId is the named constant; the value was verified in the live
+-- client (SOUNDKIT.IG_QUEST_LIST_COMPLETE = 878).
 local defaultSettings = {
     enabled = true,
     dryRun = false,
@@ -96,7 +100,7 @@ local function HandleCandidate(sourceKey, text, sender)
     local db = MagePortalSellerDB
     if not db.enabled then return end
     if not db.sources[sourceKey] then return end
-    if not text or not sender then return end
+    if not text or not sender or sender == "" then return end
 
     local shortName = StripRealm(sender)
     if shortName:lower() == UnitName("player"):lower() then return end
@@ -212,8 +216,10 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
         Print(string.format("%q -> matched=%s reason=%s confidence=%s",
             rest, tostring(matched), reason, confidence))
     elseif command == "cd" then
+        -- A negative cooldown is worse than none: "now - timestamp > -1" is
+        -- always true, so the prune empties the table and the throttle dies.
         local seconds = tonumber(rest)
-        if seconds then
+        if seconds and seconds >= 0 then
             db.inviteCooldownSeconds = seconds
             Print("cooldown set to " .. seconds .. "s")
         else
