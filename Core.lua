@@ -80,6 +80,52 @@ local function IsWatchedChannel(channelBaseName)
     return false
 end
 
+-- Realm-stripped name -> GetTime() when we last invited them.
+local lastInviteTimeByPlayer = {}
+-- GetTime() of every invite sent recently, trimmed to a 60 second window.
+local recentInviteTimes = {}
+
+-- Two throttles doing different jobs. The per-player cooldown stops one
+-- persistent buyer re-spamming Trade from collecting six invites. The rate
+-- limit caps the damage when the matcher misfires during a busy minute.
+local function IsThrottled(shortName, now)
+    local cooldownWindow = MagePortalSellerDB.inviteCooldownSeconds
+    for name, timestamp in pairs(lastInviteTimeByPlayer) do
+        if now - timestamp > cooldownWindow then
+            lastInviteTimeByPlayer[name] = nil
+        end
+    end
+    if lastInviteTimeByPlayer[shortName] then return true end
+
+    local stillRecent = {}
+    for _, timestamp in ipairs(recentInviteTimes) do
+        if now - timestamp <= 60 then
+            stillRecent[#stillRecent + 1] = timestamp
+        end
+    end
+    recentInviteTimes = stillRecent
+    return #stillRecent >= MagePortalSellerDB.maxInvitesPerMinute
+end
+
+local function RecordInvite(shortName, now)
+    lastInviteTimeByPlayer[shortName] = now
+    recentInviteTimes[#recentInviteTimes + 1] = now
+end
+
+-- True when we cannot usefully invite: in a raid, party already full,
+-- or this player is already grouped with us.
+local function IsGroupUnavailable(shortName)
+    if IsInRaid() then return true end
+    if GetNumGroupMembers() >= 5 then return true end
+    for memberIndex = 1, 4 do
+        local memberName = UnitName("party" .. memberIndex)
+        if memberName and memberName:lower() == shortName:lower() then
+            return true
+        end
+    end
+    return false
+end
+
 -- Runs the matcher on one message and reports the verdict.
 -- Task 6 adds the guards and Task 7 adds the invite.
 local function HandleCandidate(sourceKey, text, sender)
@@ -94,7 +140,11 @@ local function HandleCandidate(sourceKey, text, sender)
     local matched, reason, confidence = Matcher.Evaluate(text, db)
     if not matched then return end
 
-    Print(string.format("candidate %s (%s/%s) via %s: %s",
+    local now = GetTime()
+    if IsThrottled(shortName, now) then return end
+    if IsGroupUnavailable(shortName) then return end
+
+    Print(string.format("would invite %s (%s/%s) via %s: %s",
         sender, reason, confidence, sourceKey, text))
 end
 
