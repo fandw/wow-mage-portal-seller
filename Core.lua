@@ -144,7 +144,10 @@ local function HandleCandidate(sourceKey, text, sender)
     if IsThrottled(shortName, now) then return end
     if IsGroupUnavailable(shortName) then return end
 
-    Print(string.format("would invite %s (%s/%s) via %s: %s",
+    C_PartyInfo.InviteUnit(sender)
+    RecordInvite(shortName, now)
+    PlaySound(MagePortalSellerDB.alertSoundId)
+    Print(string.format("invited %s (%s/%s) via %s: %s",
         sender, reason, confidence, sourceKey, text))
 end
 
