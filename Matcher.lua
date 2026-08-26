@@ -9,16 +9,24 @@ MagePortalSeller.Matcher = Matcher
 -- The word lists shipped as defaults. Core copies these into SavedVariables,
 -- and the offline tests run against these exact lists rather than fixtures.
 Matcher.defaultLists = {
-    subjectKeywords = { "portal", "portals", "port", "ports", "prt", "prts" },
+    subjectKeywords = {
+        "portal", "portals", "port", "ports", "porting", "prt", "prts",
+        "teleport", "teleports",
+    },
+    -- Every marker is portal-adjacent. A bare "lf mage" or "any mage" reads
+    -- as a group forming at the Dark Portal at least as often as a customer.
     buyMarkers = {
-        "wtb", "lf port", "lf a port", "lf mage", "looking for a port",
-        "looking for port", "need port", "need a port",
+        "wtb", "lf port", "lf a port", "lf mage port", "lf a mage port",
+        "looking for a port", "looking for port", "need port", "need a port",
         "anyone selling port", "anyone sell port", "who sells port",
-        "who is selling port", "can i get a port", "any mage",
+        "who is selling port", "can i get a port", "any mage port",
+        "any mage with a port", "any mage for a port",
+        "sell me a port", "sells port", "who sell port",
     },
     vetoTerms = {
         "wts", "s>", "sell", "for sale", "portals up", "port up",
-        "offering", "dark portal", "portal room", "recruiting",
+        "offering port", "offering ports", "dark portal", "portal room",
+        "recruiting",
     },
 }
 
@@ -34,13 +42,24 @@ function Matcher.HasSubjectToken(loweredText, subjectKeywords)
     return false
 end
 
--- Returns the first term found as a plain substring, or nil.
+-- Returns the first term found as a plain substring starting on a word
+-- boundary, or nil.
 -- Plain search, never patterns: "s>" and any term the user adds containing
--- "-", "%", "(" or "." would otherwise be misparsed as a Lua pattern.
+-- "-", "%", "(" or "." would otherwise be misparsed as a Lua pattern. The
+-- boundary is therefore checked against the character before the match rather
+-- than expressed in the pattern, which is what stops "any mage" firing inside
+-- "many mages". Only the start is anchored: "sell" must still cover "selling".
 function Matcher.FindPlainTerm(loweredText, terms)
     for _, term in ipairs(terms) do
-        if loweredText:find(term, 1, true) then
-            return term
+        local searchStart = 1
+        while true do
+            local matchStart = loweredText:find(term, searchStart, true)
+            if not matchStart then break end
+            local precedingCharacter = loweredText:sub(matchStart - 1, matchStart - 1)
+            if not precedingCharacter:match("%a") then
+                return term
+            end
+            searchStart = matchStart + 1
         end
     end
     return nil
