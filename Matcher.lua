@@ -11,7 +11,10 @@ MagePortalSeller.Matcher = Matcher
 Matcher.defaultLists = {
     subjectKeywords = { "portal", "portals", "port", "ports", "prt", "prts" },
     buyMarkers = {},
-    vetoTerms = {},
+    vetoTerms = {
+        "wts", "s>", "sell", "for sale", "portals up", "port up",
+        "offering", "dark portal", "portal room", "recruiting",
+    },
 }
 
 -- True when the text contains any subject token as a whole word.
@@ -26,6 +29,18 @@ function Matcher.HasSubjectToken(loweredText, subjectKeywords)
     return false
 end
 
+-- Returns the first term found as a plain substring, or nil.
+-- Plain search, never patterns: "s>" and any term the user adds containing
+-- "-", "%", "(" or "." would otherwise be misparsed as a Lua pattern.
+function Matcher.FindPlainTerm(loweredText, terms)
+    for _, term in ipairs(terms) do
+        if loweredText:find(term, 1, true) then
+            return term
+        end
+    end
+    return nil
+end
+
 -- Returns matched, reason, confidence for one line of chat text.
 -- lists is any table carrying subjectKeywords, buyMarkers and vetoTerms.
 function Matcher.Evaluate(text, lists)
@@ -33,6 +48,11 @@ function Matcher.Evaluate(text, lists)
 
     if not Matcher.HasSubjectToken(loweredText, lists.subjectKeywords) then
         return false, "no-subject", "weak"
+    end
+
+    local vetoTerm = Matcher.FindPlainTerm(loweredText, lists.vetoTerms)
+    if vetoTerm then
+        return false, "veto:" .. vetoTerm, "weak"
     end
 
     return true, "loose-subject", "weak"

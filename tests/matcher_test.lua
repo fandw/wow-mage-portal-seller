@@ -27,5 +27,12 @@ expect("375 Tailor LFW blahblah", false, "no-subject")
 expect("that quest is important", false, "no-subject")
 expect("need a teleporter for the machine", false, "no-subject")
 
+-- Stage 3: sell-intent and location terms suppress the match.
+expect("WTS Portals to Shattrath 3g pst", false, "veto:wts")
+expect("selling ports to any city, 4g", false, "veto:sell")
+expect("anyone at the dark portal yet", false, "veto:dark portal")
+expect("meet me in the portal room", false, "veto:portal room")
+expect("<Portal> is recruiting raiders", false, "veto:recruiting")
+
 print(string.format("%d checks, %d failures", checkCount, failureCount))
 os.exit(failureCount == 0 and 0 or 1)
