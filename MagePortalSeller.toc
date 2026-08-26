@@ -1,0 +1,8 @@
+## Interface: 20506
+## Title: Mage Portal Seller
+## Notes: Watches chat for portal buyers and invites them automatically.
+## Version: 1.0.0
+## SavedVariables: MagePortalSellerDB
+
+Matcher.lua
+Core.lua
