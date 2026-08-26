@@ -6,14 +6,21 @@ MagePortalSeller = MagePortalSeller or {}
 local Config = {}
 MagePortalSeller.Config = Config
 
--- Settings that are user-edited arrays. They are copied wholesale when absent
--- and NEVER merged key-by-key: array indices shift when an entry is removed,
--- so a merge would silently resurrect a deleted veto term on the next login.
-local atomicListKeys = {
+-- Lists the seller edits in game. Copied wholesale when absent and NEVER
+-- merged key-by-key: indices shift on removal, so a merge would resurrect a
+-- deleted veto term on the next login.
+local userOwnedListKeys = {
     watchedChannelPrefixes = true,
+    vetoTerms = true,
+}
+
+-- Lists the seller edits in Matcher.lua, never in game. Overwritten from the
+-- defaults on every load, so a shipped word-list change actually takes effect.
+-- Left alone they would freeze at whatever shipped on the seller's first
+-- login, and every later tuning edit to Matcher.lua would be inert.
+local codeOwnedListKeys = {
     subjectKeywords = true,
     buyMarkers = true,
-    vetoTerms = true,
 }
 
 -- Returns a shallow copy of an array, so edits to the DB never mutate the
@@ -28,9 +35,13 @@ end
 
 -- Fills in settings the saved database is missing, leaving existing values
 -- alone, so adding a setting in a later version needs no variable wipe.
+-- Runs on every load, not just the first. Code-owned lists are the one thing
+-- it overwrites rather than backfills.
 function Config.BackfillDefaults(target, source)
     for key, value in pairs(source) do
-        if atomicListKeys[key] then
+        if codeOwnedListKeys[key] then
+            target[key] = Config.CopyArray(value)
+        elseif userOwnedListKeys[key] then
             if type(target[key]) ~= "table" then
                 target[key] = Config.CopyArray(value)
             end
