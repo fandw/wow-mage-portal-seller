@@ -59,8 +59,8 @@ local function Print(message)
     print("|cff33ff99MPS|r " .. message)
 end
 
--- Channel senders arrive realm-qualified ("Ebull-Nightslayer"). Realm names
--- never contain a hyphen, so the first hyphen is always the separator.
+-- Channel senders arrive realm-qualified ("Ebull-Nightslayer"). Character names
+-- never contain a hyphen, so the first hyphen is always the realm separator.
 local function StripRealm(name)
     if not name then return nil end
     return name:match("^([^%-]+)") or name
@@ -88,7 +88,8 @@ local recentInviteTimes = {}
 -- Two throttles doing different jobs. The per-player cooldown stops one
 -- persistent buyer re-spamming Trade from collecting six invites. The rate
 -- limit caps the damage when the matcher misfires during a busy minute.
-local function IsThrottled(shortName, now)
+-- This call prunes both throttle tables as a side effect before checking.
+local function PruneAndCheckThrottle(shortName, now)
     local cooldownWindow = MagePortalSellerDB.inviteCooldownSeconds
     for name, timestamp in pairs(lastInviteTimeByPlayer) do
         if now - timestamp > cooldownWindow then
@@ -126,8 +127,8 @@ local function IsGroupUnavailable(shortName)
     return false
 end
 
--- Runs the matcher on one message and reports the verdict.
--- Task 6 adds the guards and Task 7 adds the invite.
+-- Runs the matcher on one message and, if it matches and every guard passes,
+-- invites the sender to the party.
 local function HandleCandidate(sourceKey, text, sender)
     local db = MagePortalSellerDB
     if not db.enabled then return end
@@ -141,7 +142,7 @@ local function HandleCandidate(sourceKey, text, sender)
     if not matched then return end
 
     local now = GetTime()
-    if IsThrottled(shortName, now) then return end
+    if PruneAndCheckThrottle(shortName, now) then return end
     if IsGroupUnavailable(shortName) then return end
 
     C_PartyInfo.InviteUnit(sender)
