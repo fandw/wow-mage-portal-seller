@@ -32,9 +32,11 @@ Matching is deliberately loose: any whole-word mention of `portal`/`port`
 matches unless a veto term suppresses it, so it catches oddly worded requests
 at the cost of occasional false positives.
 
+When something misfires, run `/mps test <the message>` to see the `reason` field in the output. If the reason is `loose-subject`, a veto term will suppress it. If the reason is `buy-marker`, buy markers are checked first and win over the veto list, so you must edit `Matcher.lua` instead — the veto term won't help.
+
 When something misfires:
 
-1. `/mps veto add <the giveaway phrase>` — takes effect immediately.
+1. `/mps veto add <the giveaway phrase>` — takes effect immediately, if a veto can help (reason is not `buy-marker`).
 2. Add the offending line to `tests/matcher_test.lua` as a `false` case.
 3. Run `luajit tests/matcher_test.lua` from the project root.
 4. Adjust the lists in `Matcher.lua` until it passes.
