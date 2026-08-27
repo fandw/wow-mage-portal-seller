@@ -1,6 +1,7 @@
 local addonName, MagePortalSeller = ...
 local Matcher = MagePortalSeller.Matcher
 local Config = MagePortalSeller.Config
+local GroupPolicy = MagePortalSeller.GroupPolicy
 
 -- The shipped defaults. Config.BackfillDefaults merges these into
 -- MagePortalSellerDB on every ADDON_LOADED, not just the first: missing keys
@@ -11,6 +12,7 @@ local Config = MagePortalSeller.Config
 local defaultSettings = {
     enabled = true,
     minimumSellerLevel = 70,
+    minimapIconAngle = 200,
     dryRun = false,
     inviteCooldownSeconds = 300,
     maxInvitesPerMinute = 6,
@@ -83,16 +85,29 @@ end
 
 -- True when we cannot usefully invite: in a raid, party already full,
 -- or this player is already grouped with us.
-local function IsGroupUnavailable(shortName)
-    if IsInRaid() then return true end
-    if GetNumGroupMembers() >= 5 then return true end
-    for memberIndex = 1, 4 do
-        local memberName = UnitName("party" .. memberIndex)
-        if memberName and memberName:lower() == shortName:lower() then
-            return true
+-- Reads the live group into the plain table GroupPolicy expects. Raid members
+-- are raid1..raidN and party members are party1..party4 -- GetNumGroupMembers
+-- counts the player, the party units do not, which is why only the raid branch
+-- uses the count as its loop bound.
+local function GatherGroupState(senderShortName)
+    local inRaid = IsInRaid()
+    local memberCount = GetNumGroupMembers()
+    local memberNames = {}
+    local unitPrefix = inRaid and "raid" or "party"
+    local memberLimit = inRaid and memberCount or 4
+    for memberIndex = 1, memberLimit do
+        local memberName = UnitName(unitPrefix .. memberIndex)
+        if memberName then
+            memberNames[#memberNames + 1] = memberName
         end
     end
-    return false
+    return {
+        inRaid = inRaid,
+        canInvite = UnitIsGroupLeader("player") or UnitIsGroupAssistant("player"),
+        memberCount = memberCount,
+        memberNames = memberNames,
+        senderShortName = senderShortName,
+    }
 end
 
 -- Runs the matcher on one message and, if it matches and every guard passes,
@@ -127,7 +142,7 @@ local function HandleCandidate(sourceKey, text, sender)
 
     local now = GetTime()
     if PruneAndCheckThrottle(shortName, now) then return end
-    if IsGroupUnavailable(shortName) then return end
+    if not GroupPolicy.Evaluate(GatherGroupState(shortName)) then return end
 
     -- Dry run reports what it would have done and touches nothing else: no
     -- invite, and no throttle entry, so an evening of watching cannot run the
@@ -213,9 +228,11 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
             table.concat(EnabledSourceNames(), ",")))
     elseif command == "on" then
         db.enabled = true
+        MagePortalSeller.RefreshMinimapIcon()
         Print("enabled")
     elseif command == "off" then
         db.enabled = false
+        MagePortalSeller.RefreshMinimapIcon()
         Print("disabled")
     elseif command == "dry" then
         local setting = rest:lower()
@@ -229,6 +246,7 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
             Print("usage: /mps dry [on|off]")
             return
         end
+        MagePortalSeller.RefreshMinimapIcon()
         Print("dry run " .. (db.dryRun and "on" or "off"))
     elseif command == "test" then
         local matched, reason, confidence = Matcher.Evaluate(rest, db)

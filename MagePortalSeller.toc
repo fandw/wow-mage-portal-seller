@@ -6,4 +6,6 @@
 
 Matcher.lua
 Config.lua
+GroupPolicy.lua
 Core.lua
+Minimap.lua

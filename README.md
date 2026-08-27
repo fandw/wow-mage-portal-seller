@@ -24,6 +24,15 @@ loads what the `.toc` names.
 
 Then `/reload` or restart the client.
 
+## Minimap button
+
+A button sits on the minimap ring. **Left click toggles the addon**; drag it
+around the ring to move it, and its position is remembered.
+
+- **Green** - watching chat.
+- **Red** - not watching, either because you switched it off or because this
+  character is not eligible. Hover for which.
+
 ## Commands
 
 | Command | Effect |
@@ -36,6 +45,20 @@ Then `/reload` or restart the client.
 | `/mps veto del <text>` | undo the above |
 | `/mps list` | print the veto list |
 | `/mps cd <seconds>` | per-player invite cooldown, default 300 |
+
+## Who it runs on
+
+The addon only invites on a mage of at least `minimumSellerLevel`, which
+defaults to 70. On any other character it stays quiet, and the minimap button
+is red with the reason in its tooltip.
+
+This is a separate check from the on/off toggle, so switching it on on your
+main and then playing an alt does not lose the setting. `/mps` reports both.
+
+Level 70 is a proxy for "my main", not a real requirement - mages learn Portal:
+Stormwind around level 40 and the Shattrath portals in the mid-60s, so a lower
+character can genuinely sell. Lower `minimumSellerLevel` in
+`MagePortalSellerDB.lua` if you want that.
 
 ## First session
 
@@ -121,6 +144,11 @@ Not bugs, but not obvious either.
   reload gives everyone a clean cooldown and empties the per-minute window.
 - **`maxInvitesPerMinute` has no slash command.** Change it by editing
   `MagePortalSellerDB` in SavedVariables while logged out.
+- **In a raid it invites into the raid**, but only when you are the raid
+  leader or an assistant - a plain raid member cannot invite at all, so it
+  stays silent rather than firing invites that fail. Capacity is 40 there,
+  not 5.
+
 - **The party-full guard counts accepted members only.** Under a burst you
   can have more invites outstanding than free party slots, and the extras
   simply fail.
