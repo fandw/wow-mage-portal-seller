@@ -10,6 +10,7 @@ local Config = MagePortalSeller.Config
 -- client (SOUNDKIT.IG_QUEST_LIST_COMPLETE = 878).
 local defaultSettings = {
     enabled = true,
+    minimumSellerLevel = 70,
     dryRun = false,
     inviteCooldownSeconds = 300,
     maxInvitesPerMinute = 6,
@@ -96,9 +97,25 @@ end
 
 -- Runs the matcher on one message and, if it matches and every guard passes,
 -- invites the sender to the party.
+-- Whether this character should be selling portals at all. Kept separate
+-- from db.enabled on purpose: writing that flag false on an alt would destroy
+-- the seller's own setting and fight the minimap toggle, and it would still be
+-- false after they log back onto the mage. This is a live check instead.
+local function IsCharacterEligible()
+    local _, classFilename = UnitClass("player")
+    if classFilename ~= "MAGE" then return false, "not a mage" end
+    local minimumLevel = MagePortalSellerDB.minimumSellerLevel
+    if UnitLevel("player") < minimumLevel then
+        return false, "below level " .. minimumLevel
+    end
+    return true, "eligible"
+end
+MagePortalSeller.IsCharacterEligible = IsCharacterEligible
+
 local function HandleCandidate(sourceKey, text, sender)
     local db = MagePortalSellerDB
     if not db.enabled then return end
+    if not IsCharacterEligible() then return end
     if not db.sources[sourceKey] then return end
     if not text or not sender or sender == "" then return end
 
@@ -188,10 +205,12 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
     command = command:lower()
 
     if command == "" then
+        local eligible, eligibilityReason = IsCharacterEligible()
         Print(string.format(
-            "enabled=%s dry=%s cooldown=%ds rate=%d/min sources=%s",
-            tostring(db.enabled), tostring(db.dryRun), db.inviteCooldownSeconds,
-            db.maxInvitesPerMinute, table.concat(EnabledSourceNames(), ",")))
+            "enabled=%s dry=%s eligible=%s (%s) cooldown=%ds rate=%d/min sources=%s",
+            tostring(db.enabled), tostring(db.dryRun), tostring(eligible), eligibilityReason,
+            db.inviteCooldownSeconds, db.maxInvitesPerMinute,
+            table.concat(EnabledSourceNames(), ",")))
     elseif command == "on" then
         db.enabled = true
         Print("enabled")
