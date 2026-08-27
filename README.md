@@ -29,9 +29,13 @@ Then `/reload` or restart the client.
 A button sits on the minimap ring. **Left click toggles the addon**; drag it
 around the ring to move it, and its position is remembered.
 
-- **Green** - watching chat.
-- **Red** - not watching, either because you switched it off or because this
-  character is not eligible. Hover for which.
+- **Full colour** - watching chat.
+- **Red tint** - not watching, either because you switched it off or because
+  this character is not eligible. Hover for which.
+
+It sits on the minimap's edge and follows the frame's actual shape and size,
+so it traces a square minimap's sides under ElvUI and similar replacements
+rather than orbiting inside it.
 
 ## Commands
 

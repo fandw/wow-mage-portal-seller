@@ -8,4 +8,5 @@ Matcher.lua
 Config.lua
 GroupPolicy.lua
 Core.lua
+MinimapPlacement.lua
 Minimap.lua

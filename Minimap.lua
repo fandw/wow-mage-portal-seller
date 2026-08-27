@@ -1,10 +1,10 @@
--- The minimap button. Left click toggles the addon; the icon is green while
--- the addon is actually watching chat and red whenever it is not, for either
--- reason. WoW UI glue, so it carries no offline tests -- see README.
+-- The minimap button. Left click toggles the addon; the icon shows at full
+-- colour while the addon is actually watching chat and is tinted red
+-- whenever it is not, for either reason. WoW UI glue, so it carries no
+-- offline tests -- the placement arithmetic lives in MinimapPlacement.lua,
+-- which does.
 local _, MagePortalSeller = ...
-
--- The icon sits on the minimap ring, at a radius that clears the border art.
-local MINIMAP_RING_RADIUS = 80
+local MinimapPlacement = MagePortalSeller.MinimapPlacement
 
 local button = CreateFrame("Button", "MagePortalSellerMinimapButton", Minimap)
 button:SetSize(31, 31)
@@ -14,12 +14,13 @@ button:RegisterForClicks("LeftButtonUp")
 button:RegisterForDrag("LeftButton")
 button:SetMovable(true)
 
--- WHITE8X8 is a plain white square (file id 130871, verified in the live
--- client), so a vertex colour is the whole icon. A missing texture path
--- renders blank rather than erroring, so the border is cosmetic-only risk.
+-- Numeric file ids resolve on this client -- the WHITE8X8 probe came back as
+-- 130871, which is one. The tex coords crop the icon art's own baked-in
+-- border, which would otherwise read as a frame inside the button's frame.
 local iconTexture = button:CreateTexture(nil, "BACKGROUND")
-iconTexture:SetTexture("Interface\\Buttons\\WHITE8X8")
-iconTexture:SetSize(15, 15)
+iconTexture:SetTexture(135745)
+iconTexture:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+iconTexture:SetSize(18, 18)
 iconTexture:SetPoint("CENTER", button, "CENTER", -1, 1)
 
 local borderTexture = button:CreateTexture(nil, "OVERLAY")
@@ -27,28 +28,33 @@ borderTexture:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 borderTexture:SetSize(53, 53)
 borderTexture:SetPoint("TOPLEFT")
 
--- Places the button on the ring from the saved angle, in degrees.
+-- Places the button on the minimap's edge from the saved angle, in degrees.
+-- Shape and size are read live rather than assumed: ElvUI and the other
+-- minimap replacements resize and square the frame, and GetMinimapShape is
+-- the convention they all publish.
 local function ApplySavedAngle()
-    local angleRadians = math.rad(MagePortalSellerDB.minimapIconAngle)
-    button:SetPoint("CENTER", Minimap, "CENTER",
-        math.cos(angleRadians) * MINIMAP_RING_RADIUS,
-        math.sin(angleRadians) * MINIMAP_RING_RADIUS)
+    local shape = GetMinimapShape and GetMinimapShape() or "ROUND"
+    local offsetX, offsetY = MinimapPlacement.Evaluate(
+        MagePortalSellerDB.minimapIconAngle, shape,
+        Minimap:GetWidth(), Minimap:GetHeight())
+    button:SetPoint("CENTER", Minimap, "CENTER", offsetX, offsetY)
 end
 
--- Green only when the addon is both switched on and allowed to run on this
--- character. Two colours, three underlying states; the tooltip says which.
+-- Full colour only when the addon is both switched on and allowed to run on
+-- this character; red for either off state. Two colours, three underlying
+-- states; the tooltip says which.
 local function RefreshMinimapIcon()
     local watching = MagePortalSellerDB.enabled
         and MagePortalSeller.IsCharacterEligible()
     if watching then
-        iconTexture:SetVertexColor(0.10, 0.85, 0.15)
+        iconTexture:SetVertexColor(1, 1, 1)
     else
-        iconTexture:SetVertexColor(0.85, 0.12, 0.12)
+        iconTexture:SetVertexColor(1, 0.25, 0.25)
     end
 end
 MagePortalSeller.RefreshMinimapIcon = RefreshMinimapIcon
 
-local function FollowCursorAroundRing()
+local function FollowCursorAroundEdge()
     local minimapCenterX, minimapCenterY = Minimap:GetCenter()
     local cursorX, cursorY = GetCursorPosition()
     local uiScale = Minimap:GetEffectiveScale()
@@ -59,7 +65,7 @@ local function FollowCursorAroundRing()
 end
 
 button:SetScript("OnDragStart", function(self)
-    self:SetScript("OnUpdate", FollowCursorAroundRing)
+    self:SetScript("OnUpdate", FollowCursorAroundEdge)
 end)
 button:SetScript("OnDragStop", function(self)
     self:SetScript("OnUpdate", nil)
@@ -89,12 +95,15 @@ button:SetScript("OnEnter", function(self)
 end)
 button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
--- Built at file scope but positioned and coloured at login, because both read
--- MagePortalSellerDB, which ADDON_LOADED populates first.
-local loginFrame = CreateFrame("Frame")
-loginFrame:RegisterEvent("PLAYER_LOGIN")
-loginFrame:SetScript("OnEvent", function(self)
+-- Built at file scope but positioned and coloured once the world is up,
+-- because both read MagePortalSellerDB, which ADDON_LOADED populates first.
+-- This stays registered rather than firing once: a minimap addon may resize
+-- the frame after login, and a stale size would strand the button off the
+-- edge. Re-running after each loading screen is self-healing and costs a
+-- couple of multiplications.
+local worldFrame = CreateFrame("Frame")
+worldFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+worldFrame:SetScript("OnEvent", function()
     ApplySavedAngle()
     RefreshMinimapIcon()
-    self:UnregisterEvent("PLAYER_LOGIN")
 end)
