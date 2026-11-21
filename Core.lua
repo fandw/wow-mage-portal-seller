@@ -5,8 +5,8 @@ local GroupPolicy = MagePortalSeller.GroupPolicy
 
 -- The shipped defaults. Config.BackfillDefaults merges these into
 -- MagePortalSellerDB on every ADDON_LOADED, not just the first: missing keys
--- are filled in, saved values are left alone, and the code-owned word lists
--- are refreshed. See Config.lua for which lists are which.
+-- are filled in and saved values, word lists included, are left alone. See
+-- Config.lua.
 -- alertSoundId is the named constant; the value was verified in the live
 -- client (SOUNDKIT.IG_QUEST_LIST_COMPLETE = 878).
 local defaultSettings = {

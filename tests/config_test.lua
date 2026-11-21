@@ -40,6 +40,7 @@ end
 
 -- The same shape Core.lua builds: scalars, one nested table of scalars, and
 -- the four word lists, three of them handed over straight from Matcher.
+-- Every list is the seller's once it exists.
 local function ShippedDefaults()
     return {
         enabled = true,
@@ -91,24 +92,18 @@ expectEqual("a missing nested scalar is added",
 expectEqual("an existing nested scalar is left alone",
     upgradedDatabase.sources.channel, false)
 
--- The C1 regression. Word lists the seller edits in Matcher.lua must reach a
--- database that already has an older copy of them, or every shipped tuning
--- change is inert from the second login onwards.
-local databaseWithOldWordLists = {
-    subjectKeywords = { "portal" },
+-- Every word list is the seller's once it exists. The options screen edits
+-- subject keywords and buy markers in game, so a load must not put the
+-- shipped list back over them.
+local databaseWithEditedWordLists = {
+    subjectKeywords = { "portal", "taxi" },
     buyMarkers = { "wtb" },
 }
-Config.BackfillDefaults(databaseWithOldWordLists, ShippedDefaults())
-expectArray("a shipped buyMarkers change reaches an existing database",
-    databaseWithOldWordLists.buyMarkers, Matcher.defaultLists.buyMarkers)
-expectArray("a shipped subjectKeywords change reaches an existing database",
-    databaseWithOldWordLists.subjectKeywords,
-    Matcher.defaultLists.subjectKeywords)
-
--- ...and the refreshed list must still be a copy, not an alias.
-databaseWithOldWordLists.buyMarkers[1] = "mutation-probe"
-expectEqual("the refreshed list is a copy, not an alias",
-    Matcher.defaultLists.buyMarkers[1], "wtb")
+Config.BackfillDefaults(databaseWithEditedWordLists, ShippedDefaults())
+expectArray("an edited buyMarkers list survives a load",
+    databaseWithEditedWordLists.buyMarkers, { "wtb" })
+expectArray("an edited subjectKeywords list survives a load",
+    databaseWithEditedWordLists.subjectKeywords, { "portal", "taxi" })
 
 -- The deletion path, which is why the user-owned lists are not merged. The
 -- seller ran "/mps veto del sell"; the next login must not put it back.
@@ -131,6 +126,49 @@ local disabledDatabase = { enabled = false }
 Config.BackfillDefaults(disabledDatabase, ShippedDefaults())
 expectEqual("a saved false is not stomped back to the default true",
     disabledDatabase.enabled, false)
+
+-- ParseTermList turns an options-screen box into a word list. The matcher
+-- lowercases chat before comparing, so an uppercase term would never match.
+expectArray("ParseTermList trims, lowercases and drops blanks and repeats",
+    Config.ParseTermList("  WTB \n\nlf port\n wtb\n   \nLF Port"),
+    { "wtb", "lf port" })
+expectArray("ParseTermList of an empty box is an empty list",
+    Config.ParseTermList(""), {})
+expectArray("ParseTermList keeps pattern characters as plain text",
+    Config.ParseTermList("s>\n%port"), { "s>", "%port" })
+expectEqual("FormatTermList puts one term per line",
+    Config.FormatTermList({ "wtb", "lf port" }), "wtb\nlf port")
+expectArray("FormatTermList output parses back to the same list",
+    Config.ParseTermList(Config.FormatTermList(Matcher.defaultLists.buyMarkers)),
+    Matcher.defaultLists.buyMarkers)
+
+-- Asserts both returns of ParseBoundedInteger for one input.
+local function expectParsedInteger(label, text, minimum, maximum,
+        expectedNumber, expectedReason)
+    checkCount = checkCount + 1
+    local number, reason = Config.ParseBoundedInteger(text, minimum, maximum)
+    if number ~= expectedNumber or reason ~= expectedReason then
+        fail(string.format("%s\n  want %s, %s\n  got  %s, %s", label,
+            tostring(expectedNumber), tostring(expectedReason),
+            tostring(number), tostring(reason)))
+    end
+end
+
+expectParsedInteger("the lower bound is accepted", "1", 1, 60, 1, nil)
+expectParsedInteger("the upper bound is accepted", "60", 1, 60, 60, nil)
+expectParsedInteger("below the minimum is rejected", "0", 1, 60,
+    nil, "must be at least 1")
+expectParsedInteger("above the maximum is rejected", "61", 1, 60,
+    nil, "must be at most 60")
+expectParsedInteger("no maximum accepts any size", "86400", 0, nil, 86400, nil)
+expectParsedInteger("a fraction is rejected", "2.5", 0, nil,
+    nil, "not a whole number")
+expectParsedInteger("text is rejected", "abc", 0, nil,
+    nil, "not a whole number")
+expectParsedInteger("an empty box is rejected", "", 0, nil,
+    nil, "not a whole number")
+expectParsedInteger("an overflow to infinity is rejected", "1e999", 0, nil,
+    nil, "not a whole number")
 
 print(string.format("%d checks, %d failures", checkCount, failureCount))
 os.exit(failureCount == 0 and 0 or 1)

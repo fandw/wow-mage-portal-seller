@@ -6,21 +6,16 @@ MagePortalSeller = MagePortalSeller or {}
 local Config = {}
 MagePortalSeller.Config = Config
 
--- Lists the seller edits in game. Copied wholesale when absent and NEVER
--- merged key-by-key: indices shift on removal, so a merge would resurrect a
--- deleted veto term on the next login.
+-- Every word list. Copied wholesale when absent and NEVER merged key-by-key
+-- or refreshed: indices shift on removal, so a merge would resurrect a
+-- deleted term on the next login, and a refresh would throw away what the
+-- seller typed on the options screen. Shipped changes to these lists reach
+-- an existing install only through the options screen's reset buttons.
 local userOwnedListKeys = {
-    watchedChannelPrefixes = true,
-    vetoTerms = true,
-}
-
--- Lists the seller edits in Matcher.lua, never in game. Overwritten from the
--- defaults on every load, so a shipped word-list change actually takes effect.
--- Left alone they would freeze at whatever shipped on the seller's first
--- login, and every later tuning edit to Matcher.lua would be inert.
-local codeOwnedListKeys = {
     subjectKeywords = true,
     buyMarkers = true,
+    watchedChannelPrefixes = true,
+    vetoTerms = true,
 }
 
 -- Returns a shallow copy of an array, so edits to the DB never mutate the
@@ -35,13 +30,10 @@ end
 
 -- Fills in settings the saved database is missing, leaving existing values
 -- alone, so adding a setting in a later version needs no variable wipe.
--- Runs on every load, not just the first. Code-owned lists are the one thing
--- it overwrites rather than backfills.
+-- Runs on every load, not just the first.
 function Config.BackfillDefaults(target, source)
     for key, value in pairs(source) do
-        if codeOwnedListKeys[key] then
-            target[key] = Config.CopyArray(value)
-        elseif userOwnedListKeys[key] then
+        if userOwnedListKeys[key] then
             if type(target[key]) ~= "table" then
                 target[key] = Config.CopyArray(value)
             end
@@ -54,6 +46,46 @@ function Config.BackfillDefaults(target, source)
             target[key] = value
         end
     end
+end
+
+-- Turns the text of an options-screen list box into a word list: one term
+-- per line, trimmed and lowercased, blank lines and repeats dropped. The
+-- matcher lowercases chat before comparing, so an uppercase term would
+-- never match anything.
+function Config.ParseTermList(text)
+    local terms = {}
+    local alreadyAdded = {}
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        local term = line:match("^%s*(.-)%s*$"):lower()
+        if term ~= "" and not alreadyAdded[term] then
+            alreadyAdded[term] = true
+            terms[#terms + 1] = term
+        end
+    end
+    return terms
+end
+
+-- The reverse of ParseTermList, for filling a list box.
+function Config.FormatTermList(terms)
+    return table.concat(terms, "\n")
+end
+
+-- Reads a whole number typed into an options-screen box. Returns the number,
+-- or nil and a reason the seller can read. maximum may be nil for no upper
+-- bound. "1e999" parses to infinity, which would pass every bound check, so
+-- it is rejected with the fractions.
+function Config.ParseBoundedInteger(text, minimum, maximum)
+    local number = tonumber(text)
+    if not number or number ~= math.floor(number) or number == math.huge then
+        return nil, "not a whole number"
+    end
+    if number < minimum then
+        return nil, "must be at least " .. minimum
+    end
+    if maximum and number > maximum then
+        return nil, "must be at most " .. maximum
+    end
+    return number
 end
 
 return Config

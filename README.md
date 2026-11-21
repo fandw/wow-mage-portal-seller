@@ -97,26 +97,30 @@ and the tiers are fixed in different places.
 | `reason` | What claimed it | Where the fix lives |
 |----------|-----------------|---------------------|
 | `loose-subject` | a bare portal word, nothing else | `/mps veto add` |
-| `buy-marker` | an explicit buy phrase, beats the veto list | `Matcher.lua` |
+| `buy-marker` | an explicit buy phrase, beats the veto list | options page, "Buy markers" |
 | `veto:<term>` | a veto term suppressed it (false negative) | `/mps veto del` |
 
 A `buy-marker` misfire cannot be fixed with `/mps veto add`. Buy markers are
 checked first and return before the veto list is read, so the veto term you
-add will never be consulted. Narrow the offending phrase in
-`Matcher.buyMarkers` instead. Edits there do reach the game on the next
-`/reload`: the shipped word lists are refreshed from `Matcher.lua` on every
-load, and only the veto list and the channel prefixes are yours to keep.
+add will never be consulted. Narrow the offending phrase in the "Buy markers"
+box on the options page (`/mps config`) instead.
+
+Every word list is yours once the addon has loaded: edits on the options
+page survive `/reload`, and a later change to `Matcher.defaultLists` does
+**not** reach your saved lists until you press that list's "Reset to
+defaults" button.
 
 The loop:
 
 1. Add the line to `tests/matcher_test.lua` with the verdict you want.
 2. Run `luajit tests/matcher_test.lua` and watch it fail.
 3. Fix it — `/mps veto add` for a `loose-subject` hit, or narrow the phrase
-   in `Matcher.lua` for a `buy-marker` hit. A veto term added in game also
-   belongs in `Matcher.defaultLists.vetoTerms` if you want it to survive a
-   fresh install.
+   in the options page's "Buy markers" box for a `buy-marker` hit. If you
+   want the fix in a fresh install too, also put it in
+   `Matcher.defaultLists`.
 4. Run the tests again and watch them pass.
-5. `/reload` if you edited `Matcher.lua`.
+5. If you edited `Matcher.lua`, `/reload` and press the matching list's
+   "Reset to defaults" button.
 
 Step 1 is what stops the same mistake coming back, and it is the step people
 skip.
@@ -124,14 +128,13 @@ skip.
 ## Tests
 
 ```bash
-luajit tests/matcher_test.lua
-luajit tests/config_test.lua
+for t in tests/*_test.lua; do luajit $t; done
 ```
 
-The first runs the matcher against a corpus of real chat lines without the
-game. The second checks how shipped defaults reach your saved variables:
-what gets refreshed on load, and what stays edited. Both exit non-zero on
-any mismatch.
+These run the matcher against a corpus of real chat lines, check how
+shipped defaults reach your saved variables and how the options page parses
+what you type, and check the group, zone and minimap placement rules, all
+without the game. Each exits non-zero on any mismatch.
 
 ## Known behaviour
 
