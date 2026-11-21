@@ -11,3 +11,4 @@ ZonePolicy.lua
 Core.lua
 MinimapPlacement.lua
 Minimap.lua
+Options.lua

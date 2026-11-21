@@ -344,8 +344,10 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
         else
             Print("usage: /mps veto add|del <text>")
         end
+    elseif command == "config" then
+        MagePortalSeller.OpenOptions()
     else
         Print("commands: on | off | dry [on|off] | test <text> | " ..
-            "veto add|del <text> | list | cd <seconds>")
+            "veto add|del <text> | list | cd <seconds> | config")
     end
 end

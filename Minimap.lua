@@ -1,6 +1,6 @@
--- The minimap button. Left click toggles the addon; the icon shows at full
--- colour while the addon is actually watching chat and is tinted red
--- whenever it is not, for either reason. WoW UI glue, so it carries no
+-- The minimap button. Left click toggles the addon, right click opens the
+-- options page; the icon shows at full colour while the addon is actually
+-- watching chat and is tinted red whenever it is not, for either reason. WoW UI glue, so it carries no
 -- offline tests -- the placement arithmetic lives in MinimapPlacement.lua,
 -- which does.
 local _, MagePortalSeller = ...
@@ -10,7 +10,7 @@ local button = CreateFrame("Button", "MagePortalSellerMinimapButton", Minimap)
 button:SetSize(31, 31)
 button:SetFrameStrata("MEDIUM")
 button:SetFrameLevel(8)
-button:RegisterForClicks("LeftButtonUp")
+button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 button:RegisterForDrag("LeftButton")
 button:SetMovable(true)
 
@@ -71,7 +71,11 @@ button:SetScript("OnDragStop", function(self)
     self:SetScript("OnUpdate", nil)
 end)
 
-button:SetScript("OnClick", function()
+button:SetScript("OnClick", function(self, mouseButton)
+    if mouseButton == "RightButton" then
+        MagePortalSeller.OpenOptions()
+        return
+    end
     MagePortalSellerDB.enabled = not MagePortalSellerDB.enabled
     RefreshMinimapIcon()
     print("|cff33ff99MPS|r " .. (MagePortalSellerDB.enabled and "enabled" or "disabled"))
@@ -90,7 +94,7 @@ button:SetScript("OnEnter", function(self)
     else
         GameTooltip:AddLine("Watching and inviting", 0.4, 1, 0.4)
     end
-    GameTooltip:AddLine("Left click to toggle. Drag to move.", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Left click to toggle. Right click for options. Drag to move.", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
 button:SetScript("OnLeave", function() GameTooltip:Hide() end)

@@ -26,8 +26,9 @@ Then `/reload` or restart the client.
 
 ## Minimap button
 
-A button sits on the minimap ring. **Left click toggles the addon**; drag it
-around the ring to move it, and its position is remembered.
+A button sits on the minimap ring. **Left click toggles the addon**, right
+click opens the options page; drag it around the ring to move it, and its
+position is remembered.
 
 - **Full colour** - watching chat.
 - **Red tint** - not watching, either because you switched it off or because
@@ -36,6 +37,20 @@ around the ring to move it, and its position is remembered.
 It sits on the minimap's edge and follows the frame's actual shape and size,
 so it traces a square minimap's sides under ElvUI and similar replacements
 rather than orbiting inside it.
+
+## Options page
+
+Esc > Options > AddOns > Mage Portal Seller, or `/mps config`, or right
+click the minimap button.
+
+- Four word-list boxes, one term per line: subject keywords, buy markers,
+  veto terms, watched channels. A box saves when you click out of it;
+  terms are lowercased and blank lines and repeats dropped. Each has a
+  "Reset to defaults" button.
+- Minimum seller level (1-60), invite cooldown in seconds, and max invites
+  per minute. An invalid number snaps back and the reason prints in chat.
+- What to do when a buyer joins from another zone: warn, or warn and remove
+  from the group.
 
 ## Commands
 
@@ -49,6 +64,7 @@ rather than orbiting inside it.
 | `/mps veto del <text>` | undo the above |
 | `/mps list` | print the veto list |
 | `/mps cd <seconds>` | per-player invite cooldown, default 300 |
+| `/mps config` | open the options page |
 
 ## Who it runs on
 
@@ -163,8 +179,6 @@ Not bugs, but not obvious either.
   `g pst` appear in genuine buyer lines too.
 - **Both throttles reset on `/reload`.** They are in-memory only, so a
   reload gives everyone a clean cooldown and empties the per-minute window.
-- **`maxInvitesPerMinute` has no slash command.** Change it by editing
-  `MagePortalSellerDB` in SavedVariables while logged out.
 - **In a raid it invites into the raid**, but only when you are the raid
   leader or an assistant - a plain raid member cannot invite at all, so it
   stays silent rather than firing invites that fail. Capacity is 40 there,
