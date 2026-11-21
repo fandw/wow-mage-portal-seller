@@ -26,10 +26,10 @@ expect("portal to darnassus? will tip", true, "loose-subject")
 expect("375 Tailor LFW blahblah", false, "no-subject")
 expect("that quest is important", false, "no-subject")
 expect("need a teleporter for the machine", false, "no-subject")
-expect("wtb teleport to shattrath", true, "buy-marker")
+expect("wtb teleport to undercity", true, "buy-marker")
 
 -- Stage 3: sell-intent and location terms suppress the match.
-expect("WTS Portals to Shattrath 3g pst", false, "veto:wts")
+expect("WTS Portals to Undercity 3g pst", false, "veto:wts")
 expect("selling ports to any city, 4g", false, "veto:sell")
 expect("anyone at the dark portal yet", false, "veto:dark portal")
 expect("meet me in the portal room", false, "veto:portal room")
@@ -51,20 +51,20 @@ expect("LF mage for Ramparts, summon at the dark portal", false, "veto:dark port
 expect("any mage able to summon us to the dark portal", false, "veto:dark portal")
 
 -- Stage 2: an explicit buy marker matches and overrides the veto list.
-expect("wtb portal to shatt", true, "buy-marker")
+expect("wtb portal to uc", true, "buy-marker")
 expect("lf mage port to org, paying 5g", true, "buy-marker")
-expect("need a port to shattrath pst", true, "buy-marker")
+expect("need a port to thunder bluff pst", true, "buy-marker")
 expect("any mage for a port to IF?", true, "buy-marker")
-expect("anyone selling portals to shatt?", true, "buy-marker")
+expect("anyone selling portals to org?", true, "buy-marker")
 
 -- The seller's best customers say "sell" and "offering" too. These lines are
 -- the highest-intent ones in the channel and the veto list used to eat them.
-expect("offering 10g for a portal to shattrath", true, "loose-subject")
-expect("can someone sell me a port to shatt", true, "buy-marker")
+expect("offering 10g for a portal to stormwind", true, "loose-subject")
+expect("can someone sell me a port to ironforge", true, "buy-marker")
 expect("which mage sells ports?", true, "buy-marker")
 
 -- A buy marker also raises confidence, which a loose match does not.
-local _, _, strongConfidence = Matcher.Evaluate("wtb portal to shatt", Matcher.defaultLists)
+local _, _, strongConfidence = Matcher.Evaluate("wtb portal to uc", Matcher.defaultLists)
 local _, _, weakConfidence = Matcher.Evaluate("portal to darnassus? will tip", Matcher.defaultLists)
 checkCount = checkCount + 2
 if strongConfidence ~= "strong" then

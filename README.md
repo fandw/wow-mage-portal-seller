@@ -138,7 +138,7 @@ any mismatch.
 Not bugs, but not obvious either.
 
 - **Competing mages get invited.** A verb-less advert — `Portals to
-  Shattrath 3g pst`, `mage ports 4g pst`, `portals 5g pst` — matches at
+  Undercity 3g pst`, `mage ports 4g pst`, `portals 5g pst` — matches at
   `loose-subject`, because nothing in it distinguishes a seller from a
   buyer except the missing verb. This is the price of loose matching.
   `/mps veto add` to taste; nothing is shipped for it, because strings like
