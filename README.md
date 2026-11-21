@@ -1,7 +1,7 @@
 # Mage Portal Seller
 
 Watches chat for players asking to buy a mage portal and invites them
-automatically. Built for Burning Crusade Classic 2.5.6.
+automatically. Built for WoW Forever 1.60.1 (interface 16001).
 
 ## Install
 
@@ -10,7 +10,7 @@ name the client will accept. Copy the repository *contents* into a folder
 named exactly `MagePortalSeller`:
 
 ```
-World of Warcraft/_classic_/Interface/AddOns/MagePortalSeller/
+World of Warcraft/_forever_/Interface/AddOns/MagePortalSeller/
     MagePortalSeller.toc
     Matcher.lua
     Config.lua
@@ -53,16 +53,15 @@ rather than orbiting inside it.
 ## Who it runs on
 
 The addon only invites on a mage of at least `minimumSellerLevel`, which
-defaults to 70. On any other character it stays quiet, and the minimap button
+defaults to 60. On any other character it stays quiet, and the minimap button
 is red with the reason in its tooltip.
 
 This is a separate check from the on/off toggle, so switching it on on your
 main and then playing an alt does not lose the setting. `/mps` reports both.
 
-Level 70 is a proxy for "my main", not a real requirement - mages learn Portal:
-Stormwind around level 40 and the Shattrath portals in the mid-60s, so a lower
-character can genuinely sell. Lower `minimumSellerLevel` in
-`MagePortalSellerDB.lua` if you want that.
+Level 60 is a proxy for "my main", not a real requirement - mages learn Portal:
+Stormwind around level 40, so a lower character can genuinely sell. Lower
+`minimumSellerLevel` in `MagePortalSellerDB.lua` if you want that.
 
 ## First session
 
