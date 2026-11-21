@@ -43,8 +43,8 @@ rather than orbiting inside it.
 Esc > Options > AddOns > Mage Portal Seller, or `/mps config`, or right
 click the minimap button.
 
-- Four word-list boxes, one term per line: subject keywords, buy markers,
-  veto terms, watched channels. A box saves when you click out of it;
+- Five word-list boxes, one term per line: subject keywords, veto, buy
+  markers, weak block, watched channels. A box saves when you click out of it;
   terms are lowercased and blank lines and repeats dropped. Each has a
   "Reset to defaults" button.
 - Minimum seller level (1-60), invite cooldown in seconds, and max invites
@@ -60,9 +60,11 @@ click the minimap button.
 | `/mps on` / `/mps off` | master toggle |
 | `/mps dry` | toggle dry run; `/mps dry on` / `/mps dry off` to be explicit |
 | `/mps test <text>` | run the matcher on some text, invite nobody |
-| `/mps veto add <text>` | stop matching messages containing this text |
+| `/mps veto add <text>` | block messages containing this text, even with a buy phrase |
 | `/mps veto del <text>` | undo the above |
-| `/mps list` | print the veto list |
+| `/mps weak add <text>` | block messages containing this text unless they carry a buy phrase |
+| `/mps weak del <text>` | undo the above |
+| `/mps list` | print the veto and weak block lists |
 | `/mps cd <seconds>` | per-player invite cooldown, default 300 |
 | `/mps config` | open the options page |
 
@@ -96,8 +98,8 @@ elsewhere and then flies over is still reported (or removed).
 
 ## First session
 
-The addon ships live: a match sends the invite immediately. Matching is
-loose by design, so the first evening is where you find out which lines in
+The addon ships live: a buy-phrase match sends the invite immediately, and
+a loose match prints the line for you to judge. The first evening is where you find out which lines in
 your Trade channel misfire — and finding out by inviting strangers is a
 poor way to learn.
 
@@ -117,24 +119,34 @@ requirement, and it survives a `/reload` once you set it.
 
 ## Tuning
 
-Matching is deliberately loose: any whole-word mention of `portal`/`port`
-matches unless a veto term suppresses it, so it catches oddly worded
-requests at the cost of occasional false positives.
+Each line goes through these checks in order; the first decisive one wins:
+
+1. **Subject keywords** — a whole-word `portal`/`port`/... must appear, or
+   the line is ignored.
+2. **Veto** — blocks the line outright, buy phrase or not. Ships empty; put
+   things like the city you do not sell from (`from uc`) here.
+3. **Buy markers** — an explicit buy phrase invites.
+4. **Weak block** — blocks lines that got this far without a buy phrase.
+   `anyone selling port` still invites, because its buy phrase is checked
+   before weak block's `sell`.
+5. **Loose match** — anything left is printed as
+   `MPS loose match, not invited: <name> via <source>: <message>`, never
+   invited.
 
 Start every fix the same way: `/mps test <the misfiring message>`. The
-`reason` field in the output tells you which of the three tiers claimed it,
-and the tiers are fixed in different places.
+`reason` field in the output tells you which tier claimed it, and the tiers
+are fixed in different places.
 
 | `reason` | What claimed it | Where the fix lives |
 |----------|-----------------|---------------------|
-| `loose-subject` | a bare portal word, nothing else | `/mps veto add` |
-| `buy-marker` | an explicit buy phrase, beats the veto list | options page, "Buy markers" |
-| `veto:<term>` | a veto term suppressed it (false negative) | `/mps veto del` |
+| `buy-marker` | an explicit buy phrase, beats weak block | `/mps veto add`, or narrow the phrase in "Buy markers" |
+| `loose-subject` | a bare portal word, nothing else (printed only) | `/mps weak add` to silence it |
+| `veto:<term>` | a veto term blocked it | `/mps veto del` |
+| `weak-block:<term>` | a weak block term blocked it | `/mps weak del` |
 
-A `buy-marker` misfire cannot be fixed with `/mps veto add`. Buy markers are
-checked first and return before the veto list is read, so the veto term you
-add will never be consulted. Narrow the offending phrase in the "Buy markers"
-box on the options page (`/mps config`) instead.
+A `buy-marker` misfire cannot be fixed with `/mps weak add`: buy markers
+are checked before weak block. Use `/mps veto add`, or narrow the offending
+phrase in the "Buy markers" box on the options page (`/mps config`).
 
 Every word list is yours once the addon has loaded: edits on the options
 page survive `/reload`, and a later change to `Matcher.defaultLists` does
@@ -145,8 +157,9 @@ The loop:
 
 1. Add the line to `tests/matcher_test.lua` with the verdict you want.
 2. Run `luajit tests/matcher_test.lua` and watch it fail.
-3. Fix it — `/mps veto add` for a `loose-subject` hit, or narrow the phrase
-   in the options page's "Buy markers" box for a `buy-marker` hit. If you
+3. Fix it — `/mps weak add` for a `loose-subject` line, `/mps veto add` or
+   a narrower phrase in the options page's "Buy markers" box for a
+   `buy-marker` hit. If you
    want the fix in a fresh install too, also put it in
    `Matcher.defaultLists`.
 4. Run the tests again and watch them pass.
@@ -171,12 +184,16 @@ without the game. Each exits non-zero on any mismatch.
 
 Not bugs, but not obvious either.
 
-- **Competing mages get invited.** A verb-less advert — `Portals to
-  Undercity 3g pst`, `mage ports 4g pst`, `portals 5g pst` — matches at
+- **Competing mages' adverts get printed.** A verb-less advert — `Portals
+  to Undercity 3g pst`, `mage ports 4g pst`, `portals 5g pst` — matches at
   `loose-subject`, because nothing in it distinguishes a seller from a
-  buyer except the missing verb. This is the price of loose matching.
-  `/mps veto add` to taste; nothing is shipped for it, because strings like
-  `g pst` appear in genuine buyer lines too.
+  buyer except the missing verb. Loose matches are only printed, never
+  invited. `/mps weak add` to silence them; nothing is shipped for it,
+  because strings like `g pst` appear in genuine buyer lines too.
+- **Your old veto list became Weak block.** Saved settings from before the
+  Veto/Weak block split are moved over once on load, so anything you had
+  added (for example `from uc`) is now in Weak block. Move it to Veto with
+  `/mps weak del <text>` and `/mps veto add <text>`.
 - **Both throttles reset on `/reload`.** They are in-memory only, so a
   reload gives everyone a clean cooldown and empties the per-minute window.
 - **In a raid it invites into the raid**, but only when you are the raid

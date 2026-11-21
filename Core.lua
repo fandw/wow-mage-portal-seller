@@ -24,6 +24,7 @@ local defaultSettings = {
     subjectKeywords = Matcher.defaultLists.subjectKeywords,
     buyMarkers = Matcher.defaultLists.buyMarkers,
     vetoTerms = Matcher.defaultLists.vetoTerms,
+    weakBlockTerms = Matcher.defaultLists.weakBlockTerms,
 }
 -- Published so the options page's reset buttons copy from the same lists
 -- a fresh install gets.
@@ -119,8 +120,9 @@ local function GatherGroupState(senderShortName)
     }
 end
 
--- Runs the matcher on one message and, if it matches and every guard passes,
--- invites the sender to the party.
+-- Runs the matcher on one message and, if it matches with a buy marker and
+-- every guard passes, invites the sender to the party. A loose match is only
+-- printed.
 -- Whether this character should be selling portals at all. Kept separate
 -- from db.enabled on purpose: writing that flag false on an alt would destroy
 -- the seller's own setting and fight the minimap toggle, and it would still be
@@ -148,6 +150,15 @@ local function HandleCandidate(sourceKey, text, sender)
 
     local matched, reason, confidence = Matcher.Evaluate(text, db)
     if not matched then return end
+
+    -- A loose match is a bare portal word with no buy phrase, as often a
+    -- competing mage's advert as a customer. Show the exact line and let the
+    -- seller decide instead of inviting blind.
+    if reason == "loose-subject" then
+        Print(string.format("loose match, not invited: %s via %s: %s",
+            sender, sourceKey, text))
+        return
+    end
 
     local now = GetTime()
     if PruneAndCheckThrottle(shortName, now) then return end
@@ -231,6 +242,7 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         local loadedAddonName = ...
         if loadedAddonName ~= addonName then return end
         MagePortalSellerDB = MagePortalSellerDB or {}
+        Config.MigrateVetoToWeakBlock(MagePortalSellerDB)
         Config.BackfillDefaults(MagePortalSellerDB, defaultSettings)
         Print("loaded. /mps for status.")
         return
@@ -328,6 +340,7 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
         end
     elseif command == "list" then
         Print("veto: " .. table.concat(db.vetoTerms, ", "))
+        Print("weak block: " .. table.concat(db.weakBlockTerms, ", "))
     elseif command == "veto" then
         local action, term = rest:match("^(%S*)%s*(.-)%s*$")
         action = action:lower()
@@ -344,10 +357,27 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
         else
             Print("usage: /mps veto add|del <text>")
         end
+    elseif command == "weak" then
+        local action, term = rest:match("^(%S*)%s*(.-)%s*$")
+        action = action:lower()
+        term = term:lower()
+        if action == "add" and term ~= "" then
+            db.weakBlockTerms[#db.weakBlockTerms + 1] = term
+            Print("weak block added: " .. term)
+        elseif action == "del" and term ~= "" then
+            if RemoveFromArray(db.weakBlockTerms, term) then
+                Print("weak block removed: " .. term)
+            else
+                Print("not in weak block list: " .. term)
+            end
+        else
+            Print("usage: /mps weak add|del <text>")
+        end
     elseif command == "config" then
         MagePortalSeller.OpenOptions()
     else
         Print("commands: on | off | dry [on|off] | test <text> | " ..
-            "veto add|del <text> | list | cd <seconds> | config")
+            "veto add|del <text> | weak add|del <text> | list | " ..
+            "cd <seconds> | config")
     end
 end

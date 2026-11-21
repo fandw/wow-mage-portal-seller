@@ -16,7 +16,8 @@ title:SetText("Mage Portal Seller")
 
 local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-hint:SetText("One term per line. Changes save when you click out of a box.")
+hint:SetText("One term per line. Changes save when you click out of a box. "
+    .. "Veto beats buy markers; buy markers beat weak block.")
 
 -- One function per control that copies its saved value into it; OnShow runs
 -- them all so edits made through slash commands appear.
@@ -36,7 +37,7 @@ local function CreateWordListBox(settingKey, labelText, offsetX, offsetY)
     label:SetText(labelText)
 
     local holder = CreateFrame("Frame", nil, panel)
-    holder:SetSize(280, 130)
+    holder:SetSize(190, 130)
     holder:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -4)
     local background = holder:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
@@ -52,7 +53,7 @@ local function CreateWordListBox(settingKey, labelText, offsetX, offsetY)
     editBox:SetMultiLine(true)
     editBox:SetAutoFocus(false)
     editBox:SetFontObject(ChatFontNormal)
-    editBox:SetWidth(250)
+    editBox:SetWidth(160)
     scrollFrame:SetScrollChild(editBox)
     allEditBoxes[#allEditBoxes + 1] = editBox
 
@@ -94,11 +95,13 @@ local function CreateWordListBox(settingKey, labelText, offsetX, offsetY)
 end
 
 -- Each list block is label 14 + gap 4 + box 130 + gap 4 + button 22 tall;
--- rows are 190 apart to leave a margin.
+-- rows are 190 apart to leave a margin. Three 190-wide columns, 200 apart,
+-- in the order the matcher checks them.
 CreateWordListBox("subjectKeywords", "Subject keywords", 16, -60)
-CreateWordListBox("buyMarkers", "Buy markers", 316, -60)
-CreateWordListBox("vetoTerms", "Veto terms", 16, -250)
-CreateWordListBox("watchedChannelPrefixes", "Watched channels", 316, -250)
+CreateWordListBox("vetoTerms", "Veto", 216, -60)
+CreateWordListBox("buyMarkers", "Buy markers", 416, -60)
+CreateWordListBox("weakBlockTerms", "Weak block", 16, -250)
+CreateWordListBox("watchedChannelPrefixes", "Watched channels", 216, -250)
 
 -- Builds one labelled whole-number box. Saves on Enter or loss of focus;
 -- invalid input reverts to the saved value and prints why.

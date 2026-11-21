@@ -23,7 +23,13 @@ Matcher.defaultLists = {
         "any mage with a port", "any mage for a port",
         "sell me a port", "sells port", "who sell port",
     },
-    vetoTerms = {
+    -- Blocks a line outright, even one carrying a buy marker. Ships empty:
+    -- what belongs here, such as the city the seller does not sell from,
+    -- depends on where they stand.
+    vetoTerms = {},
+    -- Blocks only lines without a buy marker, which is what lets "anyone
+    -- selling port" through despite containing "sell".
+    weakBlockTerms = {
         "wts", "s>", "sell", "for sale", "portals up", "port up",
         "offering port", "offering ports", "dark portal", "portal room",
         "recruiting",
@@ -66,7 +72,9 @@ function Matcher.FindPlainTerm(loweredText, terms)
 end
 
 -- Returns matched, reason, confidence for one line of chat text.
--- lists is any table carrying subjectKeywords, buyMarkers and vetoTerms.
+-- lists is any table carrying subjectKeywords, vetoTerms, buyMarkers and
+-- weakBlockTerms. The checks run in that order and the first decisive one
+-- wins.
 function Matcher.Evaluate(text, lists)
     local loweredText = text:lower()
 
@@ -74,13 +82,18 @@ function Matcher.Evaluate(text, lists)
         return false, "no-subject", "weak"
     end
 
+    local vetoTerm = Matcher.FindPlainTerm(loweredText, lists.vetoTerms)
+    if vetoTerm then
+        return false, "veto:" .. vetoTerm, "weak"
+    end
+
     if Matcher.FindPlainTerm(loweredText, lists.buyMarkers) then
         return true, "buy-marker", "strong"
     end
 
-    local vetoTerm = Matcher.FindPlainTerm(loweredText, lists.vetoTerms)
-    if vetoTerm then
-        return false, "veto:" .. vetoTerm, "weak"
+    local weakBlockTerm = Matcher.FindPlainTerm(loweredText, lists.weakBlockTerms)
+    if weakBlockTerm then
+        return false, "weak-block:" .. weakBlockTerm, "weak"
     end
 
     return true, "loose-subject", "weak"

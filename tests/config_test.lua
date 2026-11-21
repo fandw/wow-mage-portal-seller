@@ -39,7 +39,7 @@ local function expectArray(label, actual, expected)
 end
 
 -- The same shape Core.lua builds: scalars, one nested table of scalars, and
--- the four word lists, three of them handed over straight from Matcher.
+-- the five word lists, four of them handed over straight from Matcher.
 -- Every list is the seller's once it exists.
 local function ShippedDefaults()
     return {
@@ -51,6 +51,7 @@ local function ShippedDefaults()
         subjectKeywords = Matcher.defaultLists.subjectKeywords,
         buyMarkers = Matcher.defaultLists.buyMarkers,
         vetoTerms = Matcher.defaultLists.vetoTerms,
+        weakBlockTerms = Matcher.defaultLists.weakBlockTerms,
     }
 end
 
@@ -63,16 +64,18 @@ expectEqual("fresh install copies nested scalars",
     freshDatabase.sources.whisper, true)
 expectArray("fresh install copies buyMarkers",
     freshDatabase.buyMarkers, Matcher.defaultLists.buyMarkers)
-expectArray("fresh install copies vetoTerms",
-    freshDatabase.vetoTerms, Matcher.defaultLists.vetoTerms)
+expectArray("fresh install copies weakBlockTerms",
+    freshDatabase.weakBlockTerms, Matcher.defaultLists.weakBlockTerms)
+expectArray("fresh install starts with an empty veto list",
+    freshDatabase.vetoTerms, {})
 
--- The copies must be independent: a runtime "/mps veto add" writes into the
+-- The copies must be independent: a runtime "/mps weak add" writes into the
 -- DB, and if that were an alias it would edit the list the matcher ships.
-local shippedVetoCount = #Matcher.defaultLists.vetoTerms
-freshDatabase.vetoTerms[#freshDatabase.vetoTerms + 1] = "mutation-probe"
+local shippedWeakBlockCount = #Matcher.defaultLists.weakBlockTerms
+freshDatabase.weakBlockTerms[#freshDatabase.weakBlockTerms + 1] = "mutation-probe"
 freshDatabase.subjectKeywords[1] = "mutation-probe"
-expectEqual("editing the DB veto list does not touch the shipped list",
-    #Matcher.defaultLists.vetoTerms, shippedVetoCount)
+expectEqual("editing the DB weak block list does not touch the shipped list",
+    #Matcher.defaultLists.weakBlockTerms, shippedWeakBlockCount)
 expectEqual("editing DB subject keywords does not touch the shipped list",
     Matcher.defaultLists.subjectKeywords[1], "portal")
 
@@ -106,17 +109,17 @@ expectArray("an edited subjectKeywords list survives a load",
     databaseWithEditedWordLists.subjectKeywords, { "portal", "taxi" })
 
 -- The deletion path, which is why the user-owned lists are not merged. The
--- seller ran "/mps veto del sell"; the next login must not put it back.
+-- seller ran "/mps weak del sell"; the next login must not put it back.
 local defaultsWithKnownVeto = ShippedDefaults()
-defaultsWithKnownVeto.vetoTerms = { "wts", "sell", "recruiting" }
+defaultsWithKnownVeto.weakBlockTerms = { "wts", "sell", "recruiting" }
 defaultsWithKnownVeto.watchedChannelPrefixes = { "trade", "general" }
 local databaseWithDeletions = {
-    vetoTerms = { "wts", "recruiting" },
+    weakBlockTerms = { "wts", "recruiting" },
     watchedChannelPrefixes = { "trade" },
 }
 Config.BackfillDefaults(databaseWithDeletions, defaultsWithKnownVeto)
-expectArray("a deleted veto term stays deleted",
-    databaseWithDeletions.vetoTerms, { "wts", "recruiting" })
+expectArray("a deleted weak block term stays deleted",
+    databaseWithDeletions.weakBlockTerms, { "wts", "recruiting" })
 expectArray("a deleted channel prefix stays deleted",
     databaseWithDeletions.watchedChannelPrefixes, { "trade" })
 
@@ -126,6 +129,30 @@ local disabledDatabase = { enabled = false }
 Config.BackfillDefaults(disabledDatabase, ShippedDefaults())
 expectEqual("a saved false is not stomped back to the default true",
     disabledDatabase.enabled, false)
+
+-- The old veto list (wts, sell, ...) was renamed to weak block when a new,
+-- stronger veto list took its key. Left under vetoTerms it would start
+-- blocking every buyer who types "anyone selling port".
+local databaseFromBeforeTheRename = { vetoTerms = { "wts", "sell", "from uc" } }
+Config.MigrateVetoToWeakBlock(databaseFromBeforeTheRename)
+Config.BackfillDefaults(databaseFromBeforeTheRename, ShippedDefaults())
+expectArray("the old veto list moves to weak block",
+    databaseFromBeforeTheRename.weakBlockTerms, { "wts", "sell", "from uc" })
+expectArray("the veto list starts empty after the move",
+    databaseFromBeforeTheRename.vetoTerms, {})
+
+-- Once moved, a later load must leave the new veto list alone.
+databaseFromBeforeTheRename.vetoTerms = { "from uc" }
+Config.MigrateVetoToWeakBlock(databaseFromBeforeTheRename)
+expectArray("a second load keeps the new veto list",
+    databaseFromBeforeTheRename.vetoTerms, { "from uc" })
+expectArray("a second load keeps weak block",
+    databaseFromBeforeTheRename.weakBlockTerms, { "wts", "sell", "from uc" })
+
+local freshDatabaseForMigration = {}
+Config.MigrateVetoToWeakBlock(freshDatabaseForMigration)
+expectEqual("a fresh install has nothing to move",
+    freshDatabaseForMigration.weakBlockTerms, nil)
 
 -- ParseTermList turns an options-screen box into a word list. The matcher
 -- lowercases chat before comparing, so an uppercase term would never match.

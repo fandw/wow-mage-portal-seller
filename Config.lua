@@ -16,6 +16,7 @@ local userOwnedListKeys = {
     buyMarkers = true,
     watchedChannelPrefixes = true,
     vetoTerms = true,
+    weakBlockTerms = true,
 }
 
 -- Returns a shallow copy of an array, so edits to the DB never mutate the
@@ -26,6 +27,18 @@ function Config.CopyArray(source)
         copy[index] = source[index]
     end
     return copy
+end
+
+-- One-time move for databases saved before the rename: the list that was
+-- called vetoTerms (wts, sell, ...) is now weakBlockTerms, and vetoTerms is
+-- a new list that beats buy markers. Left in place, the old terms would
+-- start blocking every buyer who types "anyone selling port". Must run
+-- before BackfillDefaults, which would otherwise fill weakBlockTerms first.
+function Config.MigrateVetoToWeakBlock(target)
+    if target.weakBlockTerms == nil and type(target.vetoTerms) == "table" then
+        target.weakBlockTerms = target.vetoTerms
+        target.vetoTerms = nil
+    end
 end
 
 -- Fills in settings the saved database is missing, leaving existing values
