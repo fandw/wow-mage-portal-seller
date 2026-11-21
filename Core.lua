@@ -2,6 +2,7 @@ local addonName, MagePortalSeller = ...
 local Matcher = MagePortalSeller.Matcher
 local Config = MagePortalSeller.Config
 local GroupPolicy = MagePortalSeller.GroupPolicy
+local ZonePolicy = MagePortalSeller.ZonePolicy
 
 -- The shipped defaults. Config.BackfillDefaults merges these into
 -- MagePortalSellerDB on every ADDON_LOADED, not just the first: missing keys
@@ -14,6 +15,7 @@ local defaultSettings = {
     minimumSellerLevel = 60,
     minimapIconAngle = 200,
     dryRun = false,
+    zoneMismatchAction = "warn",
     inviteCooldownSeconds = 300,
     maxInvitesPerMinute = 6,
     alertSoundId = SOUNDKIT.IG_QUEST_LIST_COMPLETE,
@@ -23,6 +25,9 @@ local defaultSettings = {
     buyMarkers = Matcher.defaultLists.buyMarkers,
     vetoTerms = Matcher.defaultLists.vetoTerms,
 }
+-- Published so the options page's reset buttons copy from the same lists
+-- a fresh install gets.
+MagePortalSeller.defaultSettings = defaultSettings
 
 -- Prefixed chat output so the seller can tell our lines from everything else.
 local function Print(message)
@@ -54,6 +59,10 @@ end
 local lastInviteTimeByPlayer = {}
 -- GetTime() of every invite sent recently, trimmed to a 60 second window.
 local recentInviteTimes = {}
+-- Realm-stripped name -> GetTime() of the invite, for buyers the addon
+-- invited whose zone has not been checked yet. Players invited by hand are
+-- never added, so they are never checked.
+local pendingZoneCheckByPlayer = {}
 
 -- Two throttles doing different jobs. The per-player cooldown stops one
 -- persistent buyer re-spamming Trade from collecting six invites. The rate
@@ -155,9 +164,59 @@ local function HandleCandidate(sourceKey, text, sender)
 
     C_PartyInfo.InviteUnit(sender)
     RecordInvite(shortName, now)
+    pendingZoneCheckByPlayer[shortName] = now
     PlaySound(MagePortalSellerDB.alertSoundId)
     Print(string.format("invited %s (%s/%s) via %s: %s",
         sender, reason, confidence, sourceKey, text))
+end
+
+-- Seconds an invited buyer stays on the zone-check list. Longer than an
+-- invite stays open, so a declined or ignored invite ages out.
+local PENDING_ZONE_CHECK_SECONDS = 300
+
+-- Played on a zone mismatch; deliberately not the invite alert, so the two
+-- can be told apart by ear. NOT YET VERIFIED in the live client: confirm
+-- SOUNDKIT.RAID_WARNING resolves to a number (plan Task 1).
+local zoneMismatchSoundId = SOUNDKIT.RAID_WARNING
+
+-- Runs on every roster change. Checks each buyer the addon invited, once,
+-- when they show up in the group with a known zone, and warns (or removes,
+-- per zoneMismatchAction) when that zone is not the seller's.
+local function CheckJoinedBuyersZones()
+    local now = GetTime()
+    for name, invitedAt in pairs(pendingZoneCheckByPlayer) do
+        if now - invitedAt > PENDING_ZONE_CHECK_SECONDS then
+            pendingZoneCheckByPlayer[name] = nil
+        end
+    end
+    if next(pendingZoneCheckByPlayer) == nil then return end
+
+    -- GetRaidRosterInfo lists the seller as well, which ZonePolicy ignores
+    -- as never pending. NOT YET VERIFIED that it reports zones in a party,
+    -- not only in a raid (plan Task 1).
+    local roster = {}
+    for memberIndex = 1, GetNumGroupMembers() do
+        local name, _, _, _, _, _, zone, online = GetRaidRosterInfo(memberIndex)
+        roster[#roster + 1] = { name = name, zone = zone, online = online }
+    end
+
+    local sellerZone = GetRealZoneText()
+    local resolved, mismatched = ZonePolicy.Evaluate(
+        pendingZoneCheckByPlayer, roster, sellerZone)
+    for _, name in ipairs(resolved) do
+        pendingZoneCheckByPlayer[name] = nil
+    end
+    for _, member in ipairs(mismatched) do
+        PlaySound(zoneMismatchSoundId)
+        Print(string.format("%s is in %s, you are in %s",
+            member.name, member.zone, sellerZone))
+        if MagePortalSellerDB.zoneMismatchAction == "remove" then
+            -- NOT YET VERIFIED: UninviteUnit vs C_PartyInfo.UninviteUnit,
+            -- and whether an addon may call it (plan Task 1).
+            UninviteUnit(member.name)
+            Print("removed " .. member.name .. " from the group")
+        end
+    end
 end
 
 local eventFrame = CreateFrame("Frame")
@@ -166,6 +225,7 @@ eventFrame:RegisterEvent("CHAT_MSG_CHANNEL")
 eventFrame:RegisterEvent("CHAT_MSG_SAY")
 eventFrame:RegisterEvent("CHAT_MSG_YELL")
 eventFrame:RegisterEvent("CHAT_MSG_WHISPER")
+eventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
 eventFrame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         local loadedAddonName = ...
@@ -173,6 +233,10 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         MagePortalSellerDB = MagePortalSellerDB or {}
         Config.BackfillDefaults(MagePortalSellerDB, defaultSettings)
         Print("loaded. /mps for status.")
+        return
+    end
+    if event == "GROUP_ROSTER_UPDATE" then
+        CheckJoinedBuyersZones()
         return
     end
 

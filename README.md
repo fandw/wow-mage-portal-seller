@@ -63,6 +63,21 @@ Level 60 is a proxy for "my main", not a real requirement - mages learn Portal:
 Stormwind around level 40, so a lower character can genuinely sell. Lower
 `minimumSellerLevel` in `MagePortalSellerDB.lua` if you want that.
 
+## Zone check
+
+Trade is one channel shared by every capital, so a buyer asking there may
+be in a different city. The game does not let an addon look up a stranger's
+location (`/who` only works from a real click), so the addon invites first
+and checks once the buyer has joined.
+
+When a buyer the addon invited joins from a different zone than yours, it
+prints `MPS <name> is in <zone>, you are in <your zone>` and plays a raid
+warning sound. Set "Warn and remove from group" on the options page to also
+remove them automatically. Players you invite yourself are never checked.
+
+The check happens once, the moment they join: a buyer who joins from
+elsewhere and then flies over is still reported (or removed).
+
 ## First session
 
 The addon ships live: a match sends the invite immediately. Matching is
