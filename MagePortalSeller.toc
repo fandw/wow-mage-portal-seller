@@ -10,6 +10,7 @@ GroupPolicy.lua
 ZonePolicy.lua
 Display.lua
 Session.lua
+LooseList.lua
 Core.lua
 MinimapPlacement.lua
 Minimap.lua
