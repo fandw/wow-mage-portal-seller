@@ -3,6 +3,7 @@
 ## Notes: Watches chat for portal buyers and invites them automatically.
 ## Version: 1.0.0
 ## SavedVariables: MagePortalSellerDB
+## SavedVariablesPerCharacter: MagePortalSellerSession
 
 Matcher.lua
 Config.lua
