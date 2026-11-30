@@ -11,4 +11,5 @@ ZonePolicy.lua
 Core.lua
 MinimapPlacement.lua
 Minimap.lua
+ZoneRemoveButton.lua
 Options.lua

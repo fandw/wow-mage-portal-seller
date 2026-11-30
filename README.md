@@ -49,8 +49,8 @@ click the minimap button.
   "Reset to defaults" button.
 - Minimum seller level (1-60), invite cooldown in seconds, and max invites
   per minute. An invalid number snaps back and the reason prints in chat.
-- What to do when a buyer joins from another zone: warn, or warn and remove
-  from the group.
+- What to do when a buyer joins from another zone: warn, or warn and show a
+  button that removes them.
 
 ## Commands
 
@@ -90,11 +90,14 @@ and checks once the buyer has joined.
 
 When a buyer the addon invited joins from a different zone than yours, it
 prints `MPS <name> is in <zone>, you are in <your zone>` and plays a raid
-warning sound. Set "Warn and remove from group" on the options page to also
-remove them automatically. Players you invite yourself are never checked.
+warning sound. Set "Warn and show a remove button" on the options page to
+also get a `Remove <name> (<zone>)` button: clicking it removes them and
+whispers them "sorry, wrong city", and `x` keeps them. The game does not let
+an addon remove anyone without a click, so this cannot be automatic. Players
+you invite yourself are never checked.
 
-The check happens once, the moment they join: a buyer who joins from
-elsewhere and then flies over is still reported (or removed).
+The check happens once, as soon as the game reports their zone after they
+join: a buyer who joins from elsewhere and then flies over is still reported.
 
 ## First session
 
@@ -151,6 +154,7 @@ are fixed in different places.
 | `reason` | What claimed it | Where the fix lives |
 |----------|-----------------|---------------------|
 | `buy-marker` | an explicit buy phrase, beats weak block | `/mps veto add`, or narrow the phrase in "Buy markers" |
+| `buy-marker-gap` | a buy phrase with extra words inside it | `/mps weak add` or `/mps veto add`, or narrow the phrase in "Buy markers" |
 | `loose-subject` | a bare portal word, nothing else (printed only) | `/mps weak add` to silence it |
 | `veto:<term>` | a veto term blocked it | `/mps veto del` |
 | `weak-block:<term>` | a weak block term blocked it | `/mps weak del` |

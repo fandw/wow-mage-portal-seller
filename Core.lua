@@ -213,9 +213,19 @@ local PENDING_ZONE_CHECK_SECONDS = 300
 -- SOUNDKIT.RAID_WARNING resolves to a number (plan Task 1).
 local zoneMismatchSoundId = SOUNDKIT.RAID_WARNING
 
--- Runs on every roster change. Checks each buyer the addon invited, once,
--- when they show up in the group with a known zone, and warns (or removes,
--- per zoneMismatchAction) when that zone is not the seller's.
+-- A buyer who has just joined is listed as offline with zone "Offline", and
+-- their real zone arriving does not fire GROUP_ROSTER_UPDATE (seen in game:
+-- the check only resolved 20s later when another buyer joined). So while
+-- anyone is pending, the check also re-runs on this timer.
+local ZONE_RECHECK_INTERVAL_SECONDS = 2
+-- True while a timer re-check is queued, so roster events and the timer
+-- itself never stack more than one.
+local isZoneRecheckScheduled = false
+
+-- Runs on every roster change and on the re-check timer. Checks each buyer
+-- the addon invited, once, when they show up in the group with a known zone,
+-- and warns (or removes, per zoneMismatchAction) when that zone is not the
+-- seller's.
 local function CheckJoinedBuyersZones()
     local now = GetTime()
     for name, invitedAt in pairs(pendingZoneCheckByPlayer) do
@@ -245,11 +255,18 @@ local function CheckJoinedBuyersZones()
         Print(string.format("%s is in %s, you are in %s",
             member.name, member.zone, sellerZone))
         if MagePortalSellerDB.zoneMismatchAction == "remove" then
-            -- NOT YET VERIFIED: UninviteUnit vs C_PartyInfo.UninviteUnit,
-            -- and whether an addon may call it (plan Task 1).
-            UninviteUnit(member.name)
-            Print("removed " .. member.name .. " from the group")
+            -- Forever blocks UninviteUnit from event code, so the removal
+            -- waits for the seller's click (ZoneRemoveButton.lua).
+            MagePortalSeller.QueueZoneMismatchRemoval(member.name, member.zone)
         end
+    end
+
+    if next(pendingZoneCheckByPlayer) ~= nil and not isZoneRecheckScheduled then
+        isZoneRecheckScheduled = true
+        C_Timer.After(ZONE_RECHECK_INTERVAL_SECONDS, function()
+            isZoneRecheckScheduled = false
+            CheckJoinedBuyersZones()
+        end)
     end
 end
 

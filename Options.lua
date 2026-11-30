@@ -177,7 +177,7 @@ local function CreateMismatchRadio(actionValue, labelText, offsetY)
 end
 
 CreateMismatchRadio("warn", "Warn", -462)
-CreateMismatchRadio("remove", "Warn and remove from group", -487)
+CreateMismatchRadio("remove", "Warn and show a remove button", -487)
 
 panel:SetScript("OnShow", function()
     for _, refresh in ipairs(refreshFunctions) do
