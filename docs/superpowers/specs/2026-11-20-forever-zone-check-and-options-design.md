@@ -12,8 +12,8 @@ The addon now targets WoW Forever 1.60.1 (TOC `Interface: 16001`, level cap
 60). Three changes adapt it to how the seller plays there:
 
 1. Remove the Shattrath references, which do not exist on Forever.
-2. Flag (and optionally remove) buyers who join the group from a different
-   zone than the seller.
+2. Flag (and optionally offer to remove) buyers who join the group from a
+   different zone than the seller.
 3. An in-game options screen for the word lists and the numeric settings.
 
 ### Success criteria
@@ -22,7 +22,8 @@ The addon now targets WoW Forever 1.60.1 (TOC `Interface: 16001`, level cap
    matcher test keeps its original verdict and reason.
 2. A buyer the addon invited, who joins while in a different zone than the
    seller, produces a chat warning and a distinct sound. With
-   `zoneMismatchAction = "remove"` they are also removed from the group.
+   `zoneMismatchAction = "remove"` a button also appears that removes them
+   from the group when the seller clicks it.
 3. A player the seller invited by hand is never zone-checked.
 4. Every word list and every numeric setting listed under "Options screen" can
    be edited in game, survives `/reload`, and each list can be reset to its
@@ -99,15 +100,19 @@ Bounds used by the options screen:
 
 Core keeps `pendingZoneCheckByPlayer`: realm-stripped name to the `GetTime()`
 of the invite. An entry is added only when an invite is actually sent (never
-in dry run). Entries older than 300 seconds are pruned on every roster
-update, which covers declined and expired invites.
+in dry run). Entries older than 300 seconds are pruned on every check,
+which covers declined and expired invites.
 
 ### Check
 
-On `GROUP_ROSTER_UPDATE`, Core builds a roster of `{ name, zone }` from
-`GetRaidRosterInfo(index)` (name is return 1, zone is return 7), for
-`index = 1, GetNumGroupMembers()`, and hands it with the pending table and
-`GetRealZoneText()` to `ZonePolicy.Evaluate`.
+On `GROUP_ROSTER_UPDATE`, and every 2 seconds on a `C_Timer.After` re-check
+while the pending table is not empty, Core builds a roster of
+`{ name, zone, online }` from `GetRaidRosterInfo(index)` (name is return 1,
+zone is return 7, online is return 8), for `index = 1, GetNumGroupMembers()`,
+and hands it with the pending table and `GetRealZoneText()` to
+`ZonePolicy.Evaluate`. The timer is needed because a buyer who has just
+joined is listed offline, and their real zone arriving fires no roster event
+(see "Verified API facts (Forever)").
 
 ### ZonePolicy.lua (pure, unit-tested)
 
@@ -118,8 +123,10 @@ On `GROUP_ROSTER_UPDATE`, Core builds a roster of `{ name, zone }` from
 - `mismatched`: the subset of `resolved` whose zone differs from
   `sellerZone`, as `{ name, zone }`.
 
-A zone of nil, `""` or `"Offline"` is not usable: the name stays pending and
-is retried on the next roster update. Name comparison is case-insensitive and
+A member who is offline (roster return 8 false) or whose zone is nil or
+`""` is not usable: the name stays pending and is retried on the next check.
+The online flag is used rather than the `"Offline"` zone string because it
+does not depend on the client's language. Name comparison is case-insensitive and
 ignores the realm suffix. Names not in the pending table are ignored, which
 is what keeps hand-invited players out of it.
 
@@ -127,12 +134,18 @@ is what keeps hand-invited players out of it.
 
 For each mismatch Core prints
 `MPS <name> is in <zone>, you are in <sellerZone>` and plays a sound distinct
-from the invite alert. When `zoneMismatchAction == "remove"` it also removes
-the player from the group and says so.
+from the invite alert. When `zoneMismatchAction == "remove"` it also queues
+the player on the remove button in `ZoneRemoveButton.lua`. Forever blocks
+`UninviteUnit` when an addon calls it from event code, but allows it from a
+click, so removal cannot be automatic. The button reads
+`Remove <name> (<zone>)`, with `+N more` when several are queued. Clicking it
+whispers the player "sorry, wrong city" and calls `UninviteUnit`; `x` keeps
+them. "removed <name> from the group" prints only once the roster no longer
+lists them, and queued players who leave on their own drop off the button.
 
-The check runs once, at the moment the buyer appears in the roster. A buyer
-who joins from elsewhere and then travels over is still reported (or
-removed).
+The check runs once per buyer, as soon as the roster reports a usable zone
+for them after they join. A buyer who joins from elsewhere and then travels
+over is still reported.
 
 ### Verify in game before relying on it
 
@@ -179,7 +192,7 @@ dependency.
   watched channels.
 - Three single-line numeric boxes: minimum seller level, per-player cooldown
   (seconds), max invites per minute.
-- Two radio buttons: "Warn" / "Warn and remove from group".
+- Two radio buttons: "Warn" / "Warn and show a remove button".
 
 ### Behaviour
 
@@ -212,14 +225,14 @@ Offline:
   `FormatTermList` round trip; `ParseBoundedInteger` accepts bounds, rejects
   below/above, non-numbers and fractions.
 - `tests/zonepolicy_test.lua` (new): same zone resolves without mismatch;
-  different zone resolves as a mismatch; `"Offline"`, `""` and nil stay
-  pending; non-pending roster members are ignored; realm suffix and case
+  different zone resolves as a mismatch; an offline member and an unknown
+  zone stay pending; non-pending roster members are ignored; realm suffix and case
   differences still match.
 
 In game (manual checklist in the plan): the probe facts above; the options
 page appears, each control saves and survives `/reload`, reset works, invalid
 numbers revert; a friend joining from another zone triggers the warning, and
-in remove mode is removed.
+in remove mode the button appears and a click whispers and removes them.
 
 ## Non-goals
 

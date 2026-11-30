@@ -209,8 +209,8 @@ end
 local PENDING_ZONE_CHECK_SECONDS = 300
 
 -- Played on a zone mismatch; deliberately not the invite alert, so the two
--- can be told apart by ear. NOT YET VERIFIED in the live client: confirm
--- SOUNDKIT.RAID_WARNING resolves to a number (plan Task 1).
+-- can be told apart by ear. Verified in the live client
+-- (SOUNDKIT.RAID_WARNING = 8959).
 local zoneMismatchSoundId = SOUNDKIT.RAID_WARNING
 
 -- A buyer who has just joined is listed as offline with zone "Offline", and
@@ -236,8 +236,8 @@ local function CheckJoinedBuyersZones()
     if next(pendingZoneCheckByPlayer) == nil then return end
 
     -- GetRaidRosterInfo lists the seller as well, which ZonePolicy ignores
-    -- as never pending. NOT YET VERIFIED that it reports zones in a party,
-    -- not only in a raid (plan Task 1).
+    -- as never pending. Verified in a raid to report zone (return 7) and
+    -- online (return 8); still NOT VERIFIED in a party.
     local roster = {}
     for memberIndex = 1, GetNumGroupMembers() do
         local name, _, _, _, _, _, zone, online = GetRaidRosterInfo(memberIndex)
