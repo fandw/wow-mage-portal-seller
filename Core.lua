@@ -273,10 +273,8 @@ local function SyncSessionWithRoster()
     end
 
     local roster = GatherRoster()
-    local presentGuidSet = {}
     for _, member in ipairs(roster) do
         if member.guid then
-            presentGuidSet[member.guid] = true
             local pending = pendingRequestByGuid[member.guid]
                 or (member.name and pendingRequestByGuid[StripRealm(member.name)])
             if pending then
@@ -286,10 +284,11 @@ local function SyncSessionWithRoster()
             end
         end
     end
-    -- A loading screen or a disconnect can report an empty group; pruning
-    -- then would wipe every saved message and tip.
-    if IsInGroup() then
-        Session.PruneDeparted(MagePortalSellerSession, presentGuidSet)
+    -- Only in a raid: party rosters are not verified on Forever, and a
+    -- party's raid unit GUIDs are expected to be nil. PruneDeparted itself
+    -- skips an empty or incomplete roster (loading screens, reconnects).
+    if IsInRaid() then
+        Session.PruneDeparted(MagePortalSellerSession, roster)
     end
     MagePortalSeller.RefreshWindows()
 end

@@ -60,12 +60,23 @@ do
         Session.RecordTrade(session, guid, 100)
         Session.RecordZoneMismatch(session, guid, "Undercity")
     end
-    Session.PruneDeparted(session, { G2 = true })
+    Session.PruneDeparted(session, { { name = "Song Yan", guid = "G2" } })
     for _, key in ipairs(memberMapKeys) do
         expectEqual("pruning drops a departed member from " .. key, session[key].G1, nil)
         expectEqual("pruning keeps a present member in " .. key, session[key].G2 ~= nil, true)
     end
     expectEqual("pruning keeps the total", session.goldEarnedCopper, 200)
+end
+
+do
+    local session = Session.Backfill(nil)
+    Session.RecordRequest(session, "G1", "port pls")
+    Session.PruneDeparted(session, {})
+    expectEqual("pruning is skipped when the roster is empty",
+        session.requestMessageByGuid.G1, "port pls")
+    Session.PruneDeparted(session, { { name = "Song Ye", guid = "ME" }, { name = "Song Yan" } })
+    expectEqual("pruning is skipped when any member has no guid",
+        session.requestMessageByGuid.G1, "port pls")
 end
 
 do

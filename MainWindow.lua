@@ -117,6 +117,13 @@ local tableContent = CreateFrame("Frame", nil, scrollFrame)
 tableContent:SetSize(WINDOW_WIDTH - 38, ROW_HEIGHT)
 scrollFrame:SetScrollChild(tableContent)
 
+-- Shown in place of the rows outside a raid: party rosters are not verified
+-- on Forever, so the table only lists raid members for now.
+local notInRaidText = mainWindow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+notInRaidText:SetPoint("TOPLEFT", scrollFrame, "TOPLEFT", 4, -4)
+notInRaidText:SetText("Raid only for now: convert your group to a raid to list buyers here.")
+notInRaidText:Hide()
+
 -- Shows the full text of a truncated cell while the mouse is over it.
 local function ShowFullTextTooltip(cell)
     if not cell.fullText then return end
@@ -259,8 +266,13 @@ MagePortalSeller.RefreshTimer = RefreshTimer
 -- Redraws the member table and the stats from the session and the roster.
 local function RefreshMainWindow()
     if not mainWindow:IsShown() then return end
-    local rows = Session.BuildRows(MagePortalSellerSession,
-        MagePortalSeller.GatherRoster(), UnitGUID("player"))
+    local isInRaid = IsInRaid()
+    notInRaidText:SetShown(not isInRaid)
+    local rows = {}
+    if isInRaid then
+        rows = Session.BuildRows(MagePortalSellerSession,
+            MagePortalSeller.GatherRoster(), UnitGUID("player"))
+    end
     for rowIndex, row in ipairs(rows) do
         rowFrames[rowIndex] = rowFrames[rowIndex] or CreateRowFrame(rowIndex)
         BindRow(rowFrames[rowIndex], row)

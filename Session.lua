@@ -54,10 +54,18 @@ function Session.RecordZoneMismatch(session, guid, zone)
     session.zoneMismatchByGuid[guid] = zone
 end
 
--- Drops every per-member record for GUIDs not in presentGuidSet
--- (guid -> true). goldEarnedCopper keeps a departed member's tip. Callers
--- must not run this with an empty roster from a loading screen.
-function Session.PruneDeparted(session, presentGuidSet)
+-- Drops every per-member record for GUIDs not in the roster (entries
+-- { name, level, zone, online, guid }). goldEarnedCopper keeps a departed
+-- member's tip. Does nothing when the roster is empty or any member has no
+-- GUID yet: a loading screen, a reconnect or a party can report that, and
+-- pruning then would wipe records for members who never left.
+function Session.PruneDeparted(session, roster)
+    if #roster == 0 then return end
+    local presentGuidSet = {}
+    for _, member in ipairs(roster) do
+        if not member.guid then return end
+        presentGuidSet[member.guid] = true
+    end
     for _, key in ipairs(memberMapKeys) do
         for guid in pairs(session[key]) do
             if not presentGuidSet[guid] then session[key][guid] = nil end

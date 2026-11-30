@@ -67,6 +67,10 @@ One row per group member except you:
 
 A row disappears when the member leaves or is removed.
 
+**Raid only for now.** Party rosters have not been verified on Forever, so
+in a party the table shows a notice instead of rows, and trades are not
+recorded. Convert the group to a raid before selling.
+
 Under the table:
 
 - **Gold earned**: net gold from completed trades with group members this
