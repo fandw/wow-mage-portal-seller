@@ -71,6 +71,47 @@ function Matcher.FindPlainTerm(loweredText, terms)
     return nil
 end
 
+-- Most extra words allowed in front of a buy marker's last word. Two covers
+-- "lf uc port" and "lf a uc port"; three already lets "lf 3 more for portal"
+-- through, which is a group forming, not a customer.
+local maxExtraWordsInsideMarker = 2
+
+-- Returns the first multi-word marker found with up to
+-- maxExtraWordsInsideMarker extra words before its last word, or nil.
+-- "lf port" matches "lf uc port". Like FindPlainTerm, the marker's text is
+-- compared plainly, never as a pattern, and its start must be on a word
+-- boundary.
+function Matcher.FindMarkerWithExtraWords(loweredText, markers)
+    for _, marker in ipairs(markers) do
+        local markerHead, markerLastWord = marker:match("^(.-)%s+(%S+)$")
+        if markerHead then
+            local searchStart = 1
+            while true do
+                local headStart, headEnd = loweredText:find(markerHead, searchStart, true)
+                if not headStart then break end
+                local indexBefore = headStart - 1
+                if not loweredText:sub(indexBefore, indexBefore):match("%a") then
+                    local position = headEnd + 1
+                    for _ = 1, maxExtraWordsInsideMarker do
+                        local _, extraWordEnd = loweredText:find("^%s+%S+", position)
+                        if not extraWordEnd then break end
+                        local _, spaceEnd = loweredText:find("^%s+", extraWordEnd + 1)
+                        if not spaceEnd then break end
+                        local lastWordStart = spaceEnd + 1
+                        local lastWordEnd = spaceEnd + #markerLastWord
+                        if loweredText:sub(lastWordStart, lastWordEnd) == markerLastWord then
+                            return marker
+                        end
+                        position = extraWordEnd + 1
+                    end
+                end
+                searchStart = headStart + 1
+            end
+        end
+    end
+    return nil
+end
+
 -- Returns matched, reason, confidence for one line of chat text.
 -- lists is any table carrying subjectKeywords, vetoTerms, buyMarkers and
 -- weakBlockTerms. The checks run in that order and the first decisive one
@@ -96,7 +137,32 @@ function Matcher.Evaluate(text, lists)
         return false, "weak-block:" .. weakBlockTerm, "weak"
     end
 
+    -- After weak block on purpose: an exact marker overrides weak block, but
+    -- a gap would let "lf dark portal" bridge into a weak block phrase.
+    if Matcher.FindMarkerWithExtraWords(loweredText, lists.buyMarkers) then
+        return true, "buy-marker-gap", "strong"
+    end
+
     return true, "loose-subject", "weak"
+end
+
+-- Returns matched, reason, confidence like Evaluate, but runs only the
+-- subject and veto checks. Used for whispers, the General channel and yell,
+-- where a portal word alone is enough to invite: buy markers and weak block
+-- are skipped.
+function Matcher.EvaluateSubjectAndVeto(text, lists)
+    local loweredText = text:lower()
+
+    if not Matcher.HasSubjectToken(loweredText, lists.subjectKeywords) then
+        return false, "no-subject", "weak"
+    end
+
+    local vetoTerm = Matcher.FindPlainTerm(loweredText, lists.vetoTerms)
+    if vetoTerm then
+        return false, "veto:" .. vetoTerm, "weak"
+    end
+
+    return true, "subject", "strong"
 end
 
 return Matcher

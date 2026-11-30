@@ -138,7 +138,17 @@ local function IsCharacterEligible()
 end
 MagePortalSeller.IsCharacterEligible = IsCharacterEligible
 
-local function HandleCandidate(sourceKey, text, sender)
+-- True when the chat sender is a mage. GetPlayerInfoByGUID returns nil for a
+-- player the client has not cached yet; that counts as not a mage, so an
+-- unknown buyer is still invited.
+local function IsSenderMage(senderGuid)
+    if not senderGuid or senderGuid == "" then return false end
+    local _, englishClass = GetPlayerInfoByGUID(senderGuid)
+    return englishClass == "MAGE"
+end
+
+-- channelBaseName is only set for the "channel" source.
+local function HandleCandidate(sourceKey, text, sender, senderGuid, channelBaseName)
     local db = MagePortalSellerDB
     if not db.enabled then return end
     if not IsCharacterEligible() then return end
@@ -148,8 +158,21 @@ local function HandleCandidate(sourceKey, text, sender)
     local shortName = StripRealm(sender)
     if shortName:lower() == UnitName("player"):lower() then return end
 
-    local matched, reason, confidence = Matcher.Evaluate(text, db)
+    -- Whispers, the General channel and yell invite on a portal word unless
+    -- vetoed. In General and yell, mages are skipped as well: there a portal
+    -- word from a mage is a competing advert. Trade, LFG and say keep the
+    -- full matcher.
+    local isGeneralChannel = sourceKey == "channel"
+        and channelBaseName:lower():find("general", 1, true) == 1
+    local isPublicSubjectAndVetoSource = sourceKey == "yell" or isGeneralChannel
+    local matched, reason, confidence
+    if sourceKey == "whisper" or isPublicSubjectAndVetoSource then
+        matched, reason, confidence = Matcher.EvaluateSubjectAndVeto(text, db)
+    else
+        matched, reason, confidence = Matcher.Evaluate(text, db)
+    end
     if not matched then return end
+    if isPublicSubjectAndVetoSource and IsSenderMage(senderGuid) then return end
 
     -- A loose match is a bare portal word with no buy phrase, as often a
     -- competing mage's advert as a customer. Show the exact line and let the
@@ -253,17 +276,18 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
     end
 
     local text, sender = ...
+    local senderGuid = select(12, ...)
     if event == "CHAT_MSG_CHANNEL" then
         local channelBaseName = select(9, ...)
         if IsWatchedChannel(channelBaseName) then
-            HandleCandidate("channel", text, sender)
+            HandleCandidate("channel", text, sender, senderGuid, channelBaseName)
         end
     elseif event == "CHAT_MSG_SAY" then
-        HandleCandidate("say", text, sender)
+        HandleCandidate("say", text, sender, senderGuid)
     elseif event == "CHAT_MSG_YELL" then
-        HandleCandidate("yell", text, sender)
+        HandleCandidate("yell", text, sender, senderGuid)
     elseif event == "CHAT_MSG_WHISPER" then
-        HandleCandidate("whisper", text, sender)
+        HandleCandidate("whisper", text, sender, senderGuid)
     end
 end)
 

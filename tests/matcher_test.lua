@@ -59,6 +59,21 @@ expect("need a port to thunder bluff pst", true, "buy-marker")
 expect("any mage for a port to IF?", true, "buy-marker")
 expect("anyone selling portals to org?", true, "buy-marker")
 
+-- Stage 5: buyers name the city inside the phrase ("lf uc port"), which
+-- splits an exact marker apart. Up to two words may sit before a marker's
+-- last word.
+expect("lf uc port", true, "buy-marker-gap")
+expect("LF UC port pls", true, "buy-marker-gap")
+expect("need a sw port, tipping", true, "buy-marker-gap")
+expect("lf a uc port", true, "buy-marker-gap")
+-- Three words is too many: this reads as a group, not a customer.
+expect("lf 3 more for portal", true, "loose-subject")
+-- The marker's first word still has to start on a word boundary.
+expect("self uc port", true, "loose-subject")
+-- The gap tier runs after weak block, so a gap cannot bridge into a
+-- weak block phrase the way an exact marker overrides one.
+expect("lf dark portal group", false, "weak-block:dark portal")
+
 -- The seller's best customers say "sell" and "offering" too. These lines are
 -- the highest-intent ones in the channel and the weak block list used to
 -- eat them.
@@ -93,6 +108,27 @@ if weakConfidence ~= "weak" then
     failureCount = failureCount + 1
     print("FAIL: loose match should yield weak confidence, got " .. tostring(weakConfidence))
 end
+
+-- Whispers, the General channel and yell skip buy markers and weak block:
+-- a portal word invites unless a veto term blocks it.
+-- Asserts the verdict EvaluateSubjectAndVeto returns for one line.
+local function expectSubjectAndVeto(text, expectedMatched, expectedReason, lists)
+    checkCount = checkCount + 1
+    local matched, reason = Matcher.EvaluateSubjectAndVeto(text, lists or Matcher.defaultLists)
+    if matched ~= expectedMatched or reason ~= expectedReason then
+        failureCount = failureCount + 1
+        print(string.format(
+            "FAIL (subject+veto): %q\n  want matched=%s reason=%s\n  got  matched=%s reason=%s",
+            text, tostring(expectedMatched), tostring(expectedReason),
+            tostring(matched), tostring(reason)))
+    end
+end
+-- A bare portal word invites here, where the full matcher only prints it.
+expectSubjectAndVeto("port to uc?", true, "subject")
+-- Weak block terms no longer block.
+expectSubjectAndVeto("WTS Portals to Undercity 3g pst", true, "subject")
+expectSubjectAndVeto("hi, you around?", false, "no-subject")
+expectSubjectAndVeto("need a port from uc", false, "veto:from uc", listsWithVeto)
 
 print(string.format("%d checks, %d failures", checkCount, failureCount))
 os.exit(failureCount == 0 and 0 or 1)

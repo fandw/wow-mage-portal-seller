@@ -129,9 +129,20 @@ Each line goes through these checks in order; the first decisive one wins:
 4. **Weak block** — blocks lines that got this far without a buy phrase.
    `anyone selling port` still invites, because its buy phrase is checked
    before weak block's `sell`.
-5. **Loose match** — anything left is printed as
+5. **Buy markers with extra words** — a buy phrase with up to two extra
+   words before its last word invites: `lf port` also catches `lf uc port`
+   and `lf a uc port`. This runs after weak block, so `lf dark portal`
+   stays blocked.
+6. **Loose match** — anything left is printed as
    `MPS loose match, not invited: <name> via <source>: <message>`, never
    invited.
+
+Whispers, the General channel and yell skip steps 3 to 6: any line with a
+portal word is invited unless a veto term blocks it (`reason` is
+`subject`). In General and yell, lines from mages are skipped too, since a
+portal word from a mage is usually a competing advert. A sender whose class
+the client has not cached yet counts as not a mage. `/mps test` always runs
+the full checks above.
 
 Start every fix the same way: `/mps test <the misfiring message>`. The
 `reason` field in the output tells you which tier claimed it, and the tiers
