@@ -15,6 +15,7 @@ LooseList.lua
 Core.lua
 TradeTracker.lua
 MainWindow.lua
+LooseWindow.lua
 MinimapPlacement.lua
 Minimap.lua
 Options.lua

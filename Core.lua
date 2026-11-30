@@ -198,11 +198,9 @@ local function HandleCandidate(sourceKey, text, sender, senderGuid, channelBaseN
     if isPublicSubjectAndVetoSource and IsSenderMage(senderGuid) then return end
 
     -- A loose match is a bare portal word with no buy phrase, as often a
-    -- competing mage's advert as a customer. Show the exact line and let the
-    -- seller decide instead of inviting blind.
+    -- competing mage's advert as a customer. List the exact line in the
+    -- loose match window and let the seller decide instead of inviting blind.
     if reason == "loose-subject" then
-        Print(string.format("loose match, not invited: %s via %s: %s",
-            sender, sourceKey, text))
         LooseList.Add(looseMatches, PlayerKey(senderGuid, shortName), sender, text)
         MagePortalSeller.RefreshWindows()
         return

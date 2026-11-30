@@ -26,9 +26,9 @@ Then `/reload` or restart the client.
 
 ## Minimap button
 
-A button sits on the minimap ring. **Left click toggles the addon**, right
-click opens the options page; drag it around the ring to move it, and its
-position is remembered.
+A button sits on the minimap ring. **Left click toggles the addon**,
+shift + left click opens the main window, right click opens the options
+page; drag it around the ring to move it, and its position is remembered.
 
 - **Full colour** - watching chat.
 - **Red tint** - not watching, either because you switched it off or because
@@ -49,8 +49,41 @@ click the minimap button.
   "Reset to defaults" button.
 - Minimum seller level (1-60), invite cooldown in seconds, and max invites
   per minute. An invalid number snaps back and the reason prints in chat.
-- What to do when a buyer joins from another zone: warn, or warn and show a
-  button that removes them.
+
+## Main window
+
+Shift + left click the minimap button, or `/mps window`. It does not open
+on login. Drag the title bar to move it; the position is remembered.
+
+One row per group member except you:
+
+| Column | Shows |
+|--------|-------|
+| Name | the full name if it fits in 15 characters, otherwise the first name |
+| Lvl | current level; `-` while offline |
+| Request | the message that got them invited, cut at 30 characters; hover for the whole message. Blank for players you invited yourself |
+| Tip | net gold traded with them (`2g 50s`); gold coloured and negative when you paid them |
+| `x` | removes them from the group |
+
+A row disappears when the member leaves or is removed.
+
+Under the table:
+
+- **Gold earned**: net gold from completed trades with group members this
+  session. A member who leaves takes their row but not their tip. The
+  refresh icon after it resets the session.
+- **Session**: time played since the last reset (`h:mm:ss`) and gold per
+  hour. Gold per hour shows `-` for the first minute.
+
+The session, and each row's request and tip, are saved per character: they
+survive `/reload` and logging out, and the timer does not count time spent
+logged out. Only the refresh icon ends a session.
+
+`>>` in the title bar opens the loose match window, attached to the right
+of the main window. It lists lines with a portal word but no buy phrase,
+one per player, newest first, at most 50. **Invite** invites that player
+(even in dry run, and skipping the invite throttles, since it is your
+click) and their message carries over to the main window once they join.
 
 ## Commands
 
@@ -67,6 +100,7 @@ click the minimap button.
 | `/mps list` | print the veto and weak block lists |
 | `/mps cd <seconds>` | per-player invite cooldown, default 300 |
 | `/mps config` | open the options page |
+| `/mps window` | open the main window |
 
 ## Who it runs on
 
@@ -89,12 +123,11 @@ location (`/who` only works from a real click), so the addon invites first
 and checks once the buyer has joined.
 
 When a buyer the addon invited joins from a different zone than yours, it
-prints `MPS <name> is in <zone>, you are in <your zone>` and plays a raid
-warning sound. Set "Warn and show a remove button" on the options page to
-also get a `Remove <name> (<zone>)` button: clicking it removes them and
-whispers them "sorry, wrong city", and `x` keeps them. The game does not let
-an addon remove anyone without a click, so this cannot be automatic. Players
-you invite yourself are never checked.
+plays a raid warning sound and their `x` in the main window turns green.
+Hover it to see their zone. Clicking a green `x` whispers them "sorry, wrong
+city" and removes them; a normal `x` removes without a whisper. The game
+does not let an addon remove anyone without a click, so this cannot be
+automatic. Players you invite yourself are never checked.
 
 The check happens once, as soon as the game reports their zone after they
 join: a buyer who joins from elsewhere and then flies over is still reported.
@@ -102,7 +135,7 @@ join: a buyer who joins from elsewhere and then flies over is still reported.
 ## First session
 
 The addon ships live: a buy-phrase match sends the invite immediately, and
-a loose match prints the line for you to judge. The first evening is where you find out which lines in
+a loose match goes to the loose match window for you to judge. The first evening is where you find out which lines in
 your Trade channel misfire — and finding out by inviting strangers is a
 poor way to learn.
 
@@ -136,9 +169,8 @@ Each line goes through these checks in order; the first decisive one wins:
    words before its last word invites: `lf port` also catches `lf uc port`
    and `lf a uc port`. This runs after weak block, so `lf dark portal`
    stays blocked.
-6. **Loose match** — anything left is printed as
-   `MPS loose match, not invited: <name> via <source>: <message>`, never
-   invited.
+6. **Loose match** — anything left goes to the loose match window, never
+   invited automatically.
 
 Whispers, the General channel and yell skip steps 3 to 6: any line with a
 portal word is invited unless a veto term blocks it (`reason` is
@@ -155,7 +187,7 @@ are fixed in different places.
 |----------|-----------------|---------------------|
 | `buy-marker` | an explicit buy phrase, beats weak block | `/mps veto add`, or narrow the phrase in "Buy markers" |
 | `buy-marker-gap` | a buy phrase with extra words inside it | `/mps weak add` or `/mps veto add`, or narrow the phrase in "Buy markers" |
-| `loose-subject` | a bare portal word, nothing else (printed only) | `/mps weak add` to silence it |
+| `loose-subject` | a bare portal word, nothing else (loose match window only) | `/mps weak add` to silence it |
 | `veto:<term>` | a veto term blocked it | `/mps veto del` |
 | `weak-block:<term>` | a weak block term blocked it | `/mps weak del` |
 
@@ -199,11 +231,11 @@ without the game. Each exits non-zero on any mismatch.
 
 Not bugs, but not obvious either.
 
-- **Competing mages' adverts get printed.** A verb-less advert — `Portals
+- **Competing mages' adverts land in the loose match window.** A verb-less advert — `Portals
   to Undercity 3g pst`, `mage ports 4g pst`, `portals 5g pst` — matches at
   `loose-subject`, because nothing in it distinguishes a seller from a
-  buyer except the missing verb. Loose matches are only printed, never
-  invited. `/mps weak add` to silence them; nothing is shipped for it,
+  buyer except the missing verb. Loose matches are only listed, never
+  invited automatically. `/mps weak add` to silence them; nothing is shipped for it,
   because strings like `g pst` appear in genuine buyer lines too.
 - **Your old veto list became Weak block.** Saved settings from before the
   Veto/Weak block split are moved over once on load, so anything you had
