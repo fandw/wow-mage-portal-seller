@@ -9,6 +9,7 @@ Config.lua
 GroupPolicy.lua
 ZonePolicy.lua
 Display.lua
+Session.lua
 Core.lua
 MinimapPlacement.lua
 Minimap.lua
