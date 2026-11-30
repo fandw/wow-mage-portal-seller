@@ -24,9 +24,10 @@ end
 
 -- pendingNames: realm-stripped name -> anything, for buyers the addon
 -- invited and has not checked yet.
--- roster: array of { name, zone, online } for the current group.
+-- roster: array of { name, zone, online, guid } for the current group.
 -- Returns resolved (pendingNames keys now checked, roster order) and
--- mismatched (the resolved members not in sellerZone, as { name, zone }).
+-- mismatched (the resolved members not in sellerZone, as
+-- { name, zone, guid }).
 function ZonePolicy.Evaluate(pendingNames, roster, sellerZone)
     local pendingKeyByNormalizedName = {}
     for pendingName in pairs(pendingNames) do
@@ -41,7 +42,9 @@ function ZonePolicy.Evaluate(pendingNames, roster, sellerZone)
         if pendingKey and HasUsableZone(member) then
             resolved[#resolved + 1] = pendingKey
             if member.zone ~= sellerZone then
-                mismatched[#mismatched + 1] = { name = member.name, zone = member.zone }
+                mismatched[#mismatched + 1] = {
+                    name = member.name, zone = member.zone, guid = member.guid,
+                }
             end
         end
     end
