@@ -13,6 +13,7 @@ Display.lua
 Session.lua
 LooseList.lua
 Core.lua
+TradeTracker.lua
 MinimapPlacement.lua
 Minimap.lua
 ZoneRemoveButton.lua
