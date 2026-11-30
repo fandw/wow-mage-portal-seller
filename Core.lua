@@ -17,10 +17,11 @@ local defaultSettings = {
     minimumSellerLevel = 60,
     minimapIconAngle = 200,
     dryRun = false,
-    zoneMismatchAction = "warn",
     inviteCooldownSeconds = 300,
     maxInvitesPerMinute = 6,
     alertSoundId = SOUNDKIT.IG_QUEST_LIST_COMPLETE,
+    -- Where the main window sits; saved when the seller drags it.
+    mainWindowPosition = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 },
     sources = { channel = true, say = true, yell = true, whisper = true },
     watchedChannelPrefixes = { "trade", "general", "lookingforgroup" },
     subjectKeywords = Matcher.defaultLists.subjectKeywords,
@@ -225,8 +226,6 @@ local function HandleCandidate(sourceKey, text, sender, senderGuid, channelBaseN
     pendingZoneCheckByPlayer[shortName] = now
     pendingRequestByGuid[PlayerKey(senderGuid, shortName)] = { message = text, invitedAt = now }
     PlaySound(MagePortalSellerDB.alertSoundId)
-    Print(string.format("invited %s (%s/%s) via %s: %s",
-        sender, reason, confidence, sourceKey, text))
 end
 
 -- Seconds an invited buyer stays on the zone-check list. Longer than an
@@ -299,8 +298,8 @@ end
 
 -- Runs on every roster change and on the re-check timer. Checks each buyer
 -- the addon invited, once, when they show up in the group with a known zone,
--- and warns (or removes, per zoneMismatchAction) when that zone is not the
--- seller's.
+-- and when that zone is not the seller's, records it for the main window's
+-- green uninvite button and plays the mismatch sound.
 local function CheckJoinedBuyersZones()
     local now = GetTime()
     for name, invitedAt in pairs(pendingZoneCheckByPlayer) do
@@ -325,13 +324,6 @@ local function CheckJoinedBuyersZones()
             Session.RecordZoneMismatch(MagePortalSellerSession, member.guid, member.zone)
         end
         PlaySound(zoneMismatchSoundId)
-        Print(string.format("%s is in %s, you are in %s",
-            member.name, member.zone, sellerZone))
-        if MagePortalSellerDB.zoneMismatchAction == "remove" then
-            -- Forever blocks UninviteUnit from event code, so the removal
-            -- waits for the seller's click (ZoneRemoveButton.lua).
-            MagePortalSeller.QueueZoneMismatchRemoval(member.name, member.zone)
-        end
     end
     if #mismatched > 0 then MagePortalSeller.RefreshWindows() end
 
@@ -532,9 +524,11 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
         end
     elseif command == "config" then
         MagePortalSeller.OpenOptions()
+    elseif command == "window" then
+        MagePortalSeller.OpenMainWindow()
     else
         Print("commands: on | off | dry [on|off] | test <text> | " ..
             "veto add|del <text> | weak add|del <text> | list | " ..
-            "cd <seconds> | config")
+            "cd <seconds> | config | window")
     end
 end

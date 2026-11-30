@@ -145,40 +145,6 @@ CreateNumberBox("minimumSellerLevel", "Minimum seller level", 1, 60, -440)
 CreateNumberBox("inviteCooldownSeconds", "Invite cooldown (seconds)", 0, nil, -470)
 CreateNumberBox("maxInvitesPerMinute", "Max invites per minute", 1, nil, -500)
 
-local mismatchHeading = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-mismatchHeading:SetPoint("TOPLEFT", 316, -440)
-mismatchHeading:SetText("When a buyer joins from another zone")
-
--- Both radio buttons, so a click on one can re-sync the pair.
-local mismatchRadios = {}
-
-local function RefreshMismatchRadios()
-    for _, radio in ipairs(mismatchRadios) do
-        radio:SetChecked(MagePortalSellerDB.zoneMismatchAction == radio.actionValue)
-    end
-end
-refreshFunctions[#refreshFunctions + 1] = RefreshMismatchRadios
-
--- Builds one radio button for a zoneMismatchAction value.
-local function CreateMismatchRadio(actionValue, labelText, offsetY)
-    local radio = CreateFrame("CheckButton", nil, panel, "UIRadioButtonTemplate")
-    radio:SetPoint("TOPLEFT", 316, offsetY)
-    radio.actionValue = actionValue
-    local label = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-    label:SetPoint("LEFT", radio, "RIGHT", 4, 0)
-    label:SetText(labelText)
-    -- Clicking a checked radio unchecks it by default; re-syncing from the
-    -- saved value keeps exactly one checked.
-    radio:SetScript("OnClick", function()
-        MagePortalSellerDB.zoneMismatchAction = actionValue
-        RefreshMismatchRadios()
-    end)
-    mismatchRadios[#mismatchRadios + 1] = radio
-end
-
-CreateMismatchRadio("warn", "Warn", -462)
-CreateMismatchRadio("remove", "Warn and show a remove button", -487)
-
 panel:SetScript("OnShow", function()
     for _, refresh in ipairs(refreshFunctions) do
         refresh()
