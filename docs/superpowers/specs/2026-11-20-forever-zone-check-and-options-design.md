@@ -145,6 +145,23 @@ removed).
 The implementation plan starts with a probe task for these, in the style of
 the original design's "Verified API facts" table.
 
+### Verified API facts (Forever)
+
+Probed in the live client on 2026-11-30, in a raid (not a party).
+
+| Probe | Result | Used for |
+|-------|--------|----------|
+| `GetRealZoneText()` in a capital | `"Orgrimmar"` | the seller zone string |
+| `GetRaidRosterInfo` in a raid | name at return 1, exactly as shown in game including the space (`"Song Yan"`); zone at return 7; online at return 8 | roster source for the zone check |
+| `GetRaidRosterInfo` for a member who has just joined | zone `"Offline"`, online `false`; their real zone arriving fires no `GROUP_ROSTER_UPDATE` | why the check also re-runs on a 2 second timer while anyone is pending |
+| `GetRaidRosterInfo` in a party | not probed | item 1 above is still open for parties |
+| `UninviteUnit(name)` from addon event code | blocked: "Interface action failed because of an AddOn" | why removal is a click-to-remove button |
+| `UninviteUnit(name)` from `/run`, and from an addon button's `OnClick` | works with a spaced name | the remove button |
+| `/uninvite <spaced name>` | works | unused; the fallback if `UninviteUnit` is ever fully protected |
+| `C_PartyInfo.UninviteUnit` | not probed | unused |
+| `SendChatMessage(text, "WHISPER", nil, name)` from a button click | works with a spaced name | the "sorry, wrong city" whisper |
+| `SOUNDKIT.RAID_WARNING` | `8959` | the mismatch sound |
+
 ## Part 3: Options screen
 
 ### Placement
