@@ -181,10 +181,11 @@ empty values above.
 - `Session.RecordTrade(session, guid, netCopper)` adds to that member's tip
   and to `goldEarnedCopper`.
 - `Session.RecordZoneMismatch(session, guid, zone)`.
-- `Session.PruneDeparted(session, presentGuidSet)` removes request, tip and
-  mismatch entries for GUIDs not in the group. `goldEarnedCopper` is not
-  touched. Not run while the seller is not in a group, so a disconnect or
-  a loading screen with an empty roster does not wipe the table.
+- `Session.PruneDeparted(session, roster)` removes request, tip and
+  mismatch entries for GUIDs not in the roster. `goldEarnedCopper` is not
+  touched. It does nothing when the roster is empty or any member has no
+  GUID, so a disconnect, a loading screen or a party does not wipe the
+  table; Core runs it only in a raid.
 - `Session.BuildRows(session, roster, sellerGuid)` -> one row per roster
   member except the seller, in roster order:
   `{ guid, name, level, requestMessage, tipCopper, zoneMismatch }`.

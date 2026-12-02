@@ -3,6 +3,8 @@ local Matcher = MagePortalSeller.Matcher
 local Config = MagePortalSeller.Config
 local GroupPolicy = MagePortalSeller.GroupPolicy
 local ZonePolicy = MagePortalSeller.ZonePolicy
+local Session = MagePortalSeller.Session
+local LooseList = MagePortalSeller.LooseList
 
 -- The shipped defaults. Config.BackfillDefaults merges these into
 -- MagePortalSellerDB on every ADDON_LOADED, not just the first: missing keys
@@ -15,10 +17,11 @@ local defaultSettings = {
     minimumSellerLevel = 60,
     minimapIconAngle = 200,
     dryRun = false,
-    zoneMismatchAction = "warn",
     inviteCooldownSeconds = 300,
     maxInvitesPerMinute = 6,
     alertSoundId = SOUNDKIT.IG_QUEST_LIST_COMPLETE,
+    -- Where the main window sits; saved when the seller drags it.
+    mainWindowPosition = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 },
     sources = { channel = true, say = true, yell = true, whisper = true },
     watchedChannelPrefixes = { "trade", "general", "lookingforgroup" },
     subjectKeywords = Matcher.defaultLists.subjectKeywords,
@@ -64,6 +67,26 @@ local recentInviteTimes = {}
 -- invited whose zone has not been checked yet. Players invited by hand are
 -- never added, so they are never checked.
 local pendingZoneCheckByPlayer = {}
+-- GUID (or realm-stripped name when a chat line carried no GUID) ->
+-- { message, invitedAt } for players invited, from chat or the loose
+-- window, who have not joined yet. Their message moves into the session once
+-- they appear in the roster; recording it earlier would let the next prune
+-- delete it as "not in the group".
+local pendingRequestByGuid = {}
+-- Loose matches for the loose match window, newest first (LooseList.lua).
+local looseMatches = {}
+MagePortalSeller.looseMatches = looseMatches
+
+-- Redraws the windows after a session, roster or loose list change.
+-- MainWindow.lua replaces this no-op once it loads.
+function MagePortalSeller.RefreshWindows() end
+
+-- The key a chat sender is filed under: their GUID, or the realm-stripped
+-- name if the line carried none (not seen so far, but never drop it).
+local function PlayerKey(senderGuid, shortName)
+    if senderGuid and senderGuid ~= "" then return senderGuid end
+    return shortName
+end
 
 -- Two throttles doing different jobs. The per-player cooldown stops one
 -- persistent buyer re-spamming Trade from collecting six invites. The rate
@@ -175,11 +198,11 @@ local function HandleCandidate(sourceKey, text, sender, senderGuid, channelBaseN
     if isPublicSubjectAndVetoSource and IsSenderMage(senderGuid) then return end
 
     -- A loose match is a bare portal word with no buy phrase, as often a
-    -- competing mage's advert as a customer. Show the exact line and let the
-    -- seller decide instead of inviting blind.
+    -- competing mage's advert as a customer. List the exact line in the
+    -- loose match window and let the seller decide instead of inviting blind.
     if reason == "loose-subject" then
-        Print(string.format("loose match, not invited: %s via %s: %s",
-            sender, sourceKey, text))
+        LooseList.Add(looseMatches, PlayerKey(senderGuid, shortName), sender, text)
+        MagePortalSeller.RefreshWindows()
         return
     end
 
@@ -199,9 +222,8 @@ local function HandleCandidate(sourceKey, text, sender, senderGuid, channelBaseN
     C_PartyInfo.InviteUnit(sender)
     RecordInvite(shortName, now)
     pendingZoneCheckByPlayer[shortName] = now
+    pendingRequestByGuid[PlayerKey(senderGuid, shortName)] = { message = text, invitedAt = now }
     PlaySound(MagePortalSellerDB.alertSoundId)
-    Print(string.format("invited %s (%s/%s) via %s: %s",
-        sender, reason, confidence, sourceKey, text))
 end
 
 -- Seconds an invited buyer stays on the zone-check list. Longer than an
@@ -222,10 +244,59 @@ local ZONE_RECHECK_INTERVAL_SECONDS = 2
 -- itself never stack more than one.
 local isZoneRecheckScheduled = false
 
+-- The current group as plain tables { name, level, zone, online, guid },
+-- the seller included. GetRaidRosterInfo returns 1, 4, 7 and 8 and
+-- UnitGUID("raid" .. index) are verified in a raid; still NOT VERIFIED in
+-- a party.
+local function GatherRoster()
+    local roster = {}
+    for memberIndex = 1, GetNumGroupMembers() do
+        local name, _, _, level, _, _, zone, online = GetRaidRosterInfo(memberIndex)
+        roster[#roster + 1] = {
+            name = name, level = level, zone = zone, online = online,
+            guid = UnitGUID("raid" .. memberIndex),
+        }
+    end
+    return roster
+end
+MagePortalSeller.GatherRoster = GatherRoster
+
+-- Brings the saved session in line with the roster: invitees who have
+-- joined get their message recorded, stale pending invites age out, and
+-- members who left lose their row data (their tip stays in the total).
+local function SyncSessionWithRoster()
+    local now = GetTime()
+    for key, pending in pairs(pendingRequestByGuid) do
+        if now - pending.invitedAt > PENDING_ZONE_CHECK_SECONDS then
+            pendingRequestByGuid[key] = nil
+        end
+    end
+
+    local roster = GatherRoster()
+    for _, member in ipairs(roster) do
+        if member.guid then
+            local pending = pendingRequestByGuid[member.guid]
+                or (member.name and pendingRequestByGuid[StripRealm(member.name)])
+            if pending then
+                Session.RecordRequest(MagePortalSellerSession, member.guid, pending.message)
+                pendingRequestByGuid[member.guid] = nil
+                if member.name then pendingRequestByGuid[StripRealm(member.name)] = nil end
+            end
+        end
+    end
+    -- Only in a raid: party rosters are not verified on Forever, and a
+    -- party's raid unit GUIDs are expected to be nil. PruneDeparted itself
+    -- skips an empty or incomplete roster (loading screens, reconnects).
+    if IsInRaid() then
+        Session.PruneDeparted(MagePortalSellerSession, roster)
+    end
+    MagePortalSeller.RefreshWindows()
+end
+
 -- Runs on every roster change and on the re-check timer. Checks each buyer
 -- the addon invited, once, when they show up in the group with a known zone,
--- and warns (or removes, per zoneMismatchAction) when that zone is not the
--- seller's.
+-- and when that zone is not the seller's, records it for the main window's
+-- green uninvite button and plays the mismatch sound.
 local function CheckJoinedBuyersZones()
     local now = GetTime()
     for name, invitedAt in pairs(pendingZoneCheckByPlayer) do
@@ -235,14 +306,9 @@ local function CheckJoinedBuyersZones()
     end
     if next(pendingZoneCheckByPlayer) == nil then return end
 
-    -- GetRaidRosterInfo lists the seller as well, which ZonePolicy ignores
-    -- as never pending. Verified in a raid to report zone (return 7) and
-    -- online (return 8); still NOT VERIFIED in a party.
-    local roster = {}
-    for memberIndex = 1, GetNumGroupMembers() do
-        local name, _, _, _, _, _, zone, online = GetRaidRosterInfo(memberIndex)
-        roster[#roster + 1] = { name = name, zone = zone, online = online }
-    end
+    -- The roster lists the seller as well, which ZonePolicy ignores as
+    -- never pending.
+    local roster = GatherRoster()
 
     local sellerZone = GetRealZoneText()
     local resolved, mismatched = ZonePolicy.Evaluate(
@@ -251,23 +317,59 @@ local function CheckJoinedBuyersZones()
         pendingZoneCheckByPlayer[name] = nil
     end
     for _, member in ipairs(mismatched) do
-        PlaySound(zoneMismatchSoundId)
-        Print(string.format("%s is in %s, you are in %s",
-            member.name, member.zone, sellerZone))
-        if MagePortalSellerDB.zoneMismatchAction == "remove" then
-            -- Forever blocks UninviteUnit from event code, so the removal
-            -- waits for the seller's click (ZoneRemoveButton.lua).
-            MagePortalSeller.QueueZoneMismatchRemoval(member.name, member.zone)
+        if member.guid then
+            Session.RecordZoneMismatch(MagePortalSellerSession, member.guid, member.zone)
         end
+        PlaySound(zoneMismatchSoundId)
     end
+    if #mismatched > 0 then MagePortalSeller.RefreshWindows() end
 
     if next(pendingZoneCheckByPlayer) ~= nil and not isZoneRecheckScheduled then
         isZoneRecheckScheduled = true
         C_Timer.After(ZONE_RECHECK_INTERVAL_SECONDS, function()
             isZoneRecheckScheduled = false
+            SyncSessionWithRoster()
             CheckJoinedBuyersZones()
         end)
     end
+end
+
+-- Invites a player from the loose match window. The seller's click skips
+-- the invite throttles and invites even in dry run, but still respects a
+-- full group and raid invite rights. Returns invited, reason.
+function MagePortalSeller.InviteLooseMatch(guid)
+    local entry
+    for _, candidate in ipairs(looseMatches) do
+        if candidate.guid == guid then entry = candidate end
+    end
+    if not entry then return false, "not-listed" end
+
+    local shortName = StripRealm(entry.name)
+    local allowed, reason = GroupPolicy.Evaluate(GatherGroupState(shortName))
+    if not allowed then return false, reason end
+
+    local now = GetTime()
+    C_PartyInfo.InviteUnit(entry.name)
+    pendingRequestByGuid[guid] = { message = entry.message, invitedAt = now }
+    pendingZoneCheckByPlayer[shortName] = now
+    LooseList.Remove(looseMatches, guid)
+    MagePortalSeller.RefreshWindows()
+    return true, "ok"
+end
+
+-- Seconds of play not yet added to the session; added once a whole second
+-- has built up, so the saved total is not rewritten every frame.
+local unsavedElapsedSeconds = 0
+-- Counts session time while the client runs. Started from ADDON_LOADED,
+-- once MagePortalSellerSession exists; logged out time is never counted
+-- because nothing runs.
+local sessionTimerFrame = CreateFrame("Frame")
+local function AccumulateSessionTime(_, elapsed)
+    unsavedElapsedSeconds = unsavedElapsedSeconds + elapsed
+    if unsavedElapsedSeconds < 1 then return end
+    Session.AddElapsed(MagePortalSellerSession, unsavedElapsedSeconds)
+    unsavedElapsedSeconds = 0
+    if MagePortalSeller.RefreshTimer then MagePortalSeller.RefreshTimer() end
 end
 
 local eventFrame = CreateFrame("Frame")
@@ -284,10 +386,13 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         MagePortalSellerDB = MagePortalSellerDB or {}
         Config.MigrateVetoToWeakBlock(MagePortalSellerDB)
         Config.BackfillDefaults(MagePortalSellerDB, defaultSettings)
+        MagePortalSellerSession = Session.Backfill(MagePortalSellerSession)
+        sessionTimerFrame:SetScript("OnUpdate", AccumulateSessionTime)
         Print("loaded. /mps for status.")
         return
     end
     if event == "GROUP_ROSTER_UPDATE" then
+        SyncSessionWithRoster()
         CheckJoinedBuyersZones()
         return
     end
@@ -416,9 +521,11 @@ SlashCmdList["MAGEPORTALSELLER"] = function(input)
         end
     elseif command == "config" then
         MagePortalSeller.OpenOptions()
+    elseif command == "window" then
+        MagePortalSeller.OpenMainWindow()
     else
         Print("commands: on | off | dry [on|off] | test <text> | " ..
             "veto add|del <text> | weak add|del <text> | list | " ..
-            "cd <seconds> | config")
+            "cd <seconds> | config | window")
     end
 end

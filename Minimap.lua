@@ -1,5 +1,5 @@
--- The minimap button. Left click toggles the addon, right click opens the
--- options page; the icon shows at full colour while the addon is actually
+-- The minimap button. Left click toggles the addon, shift + left click
+-- opens the main window, right click opens the options page; the icon shows at full colour while the addon is actually
 -- watching chat and is tinted red whenever it is not, for either reason. WoW UI glue, so it carries no
 -- offline tests -- the placement arithmetic lives in MinimapPlacement.lua,
 -- which does.
@@ -76,6 +76,11 @@ button:SetScript("OnClick", function(self, mouseButton)
         MagePortalSeller.OpenOptions()
         return
     end
+    -- Opens, never toggles: shift-clicking while the window is up does nothing.
+    if IsShiftKeyDown() then
+        MagePortalSeller.OpenMainWindow()
+        return
+    end
     MagePortalSellerDB.enabled = not MagePortalSellerDB.enabled
     RefreshMinimapIcon()
     print("|cff33ff99MPS|r " .. (MagePortalSellerDB.enabled and "enabled" or "disabled"))
@@ -94,7 +99,7 @@ button:SetScript("OnEnter", function(self)
     else
         GameTooltip:AddLine("Watching and inviting", 0.4, 1, 0.4)
     end
-    GameTooltip:AddLine("Left click to toggle. Right click for options. Drag to move.", 0.7, 0.7, 0.7)
+    GameTooltip:AddLine("Left click to toggle. Shift click for the window. Right click for options. Drag to move.", 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end)
 button:SetScript("OnLeave", function() GameTooltip:Hide() end)

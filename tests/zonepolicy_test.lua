@@ -76,5 +76,12 @@ expect("name case does not matter",
     { member("Buyer", "Orgrimmar") },
     "Orgrimmar", { "buyer" }, {})
 
+checkCount = checkCount + 1
+local _, guidMismatched = ZonePolicy.Evaluate({ Buyer = 10 },
+    { { name = "Buyer", zone = "Undercity", online = true, guid = "Player-1-AB" } }, "Orgrimmar")
+if not guidMismatched[1] or guidMismatched[1].guid ~= "Player-1-AB" then
+    fail("a mismatch carries the roster GUID")
+end
+
 print(string.format("%d checks, %d failures", checkCount, failureCount))
 os.exit(failureCount == 0 and 0 or 1)
