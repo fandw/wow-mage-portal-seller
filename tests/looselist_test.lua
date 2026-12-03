@@ -21,8 +21,8 @@ end
 
 do
     local list = {}
-    LooseList.Add(list, "G1", "Song Yan", "port")
-    LooseList.Add(list, "G2", "Ebull", "portal")
+    LooseList.Add(list, "G1", "Song Yan", "port", 0)
+    LooseList.Add(list, "G2", "Ebull", "portal", 0)
     expectEqual("newest is first", list[1].guid, "G2")
     expectEqual("an entry carries the name", list[1].name, "Ebull")
     expectEqual("an entry carries the message", list[1].message, "portal")
@@ -30,9 +30,9 @@ end
 
 do
     local list = {}
-    LooseList.Add(list, "G1", "Song Yan", "a")
-    LooseList.Add(list, "G2", "Ebull", "b")
-    LooseList.Add(list, "G1", "Song Yan", "c")
+    LooseList.Add(list, "G1", "Song Yan", "a", 0)
+    LooseList.Add(list, "G2", "Ebull", "b", 0)
+    LooseList.Add(list, "G1", "Song Yan", "c", 0)
     expectEqual("a second match from the same player replaces the first", #list, 2)
     expectEqual("the replacement moves to the top", list[1].guid, "G1")
     expectEqual("the replacement carries the new message", list[1].message, "c")
@@ -47,12 +47,30 @@ end
 do
     local list = {}
     for index = 1, 51 do
-        LooseList.Add(list, "G" .. index, "Name" .. index, "port")
+        LooseList.Add(list, "G" .. index, "Name" .. index, "port", 0)
     end
     expectEqual("the cap is 50", LooseList.MAXIMUM_ENTRIES, 50)
     expectEqual("the cap drops the oldest", #list, 50)
     expectEqual("the newest stays first", list[1].guid, "G51")
     expectEqual("the second oldest is now last", list[50].guid, "G2")
+end
+
+do
+    local list = {}
+    LooseList.Add(list, "G1", "Song Yan", "old", 100)
+    LooseList.Add(list, "G2", "Ebull", "new", 130)
+    expectEqual("expiry lasts one minute", LooseList.EXPIRY_SECONDS, 60)
+    expectEqual("nothing expires before a minute",
+        LooseList.RemoveExpired(list, 160), 0)
+    expectEqual("an entry exactly a minute old stays", #list, 2)
+    expectEqual("one expired entry is reported",
+        LooseList.RemoveExpired(list, 160.5), 1)
+    expectEqual("the expired entry is gone", #list, 1)
+    expectEqual("the younger entry stays", list[1].guid, "G2")
+
+    LooseList.Add(list, "G2", "Ebull", "again", 200)
+    expectEqual("a newer line restarts the player's minute",
+        LooseList.RemoveExpired(list, 250), 0)
 end
 
 print(string.format("%d checks, %d failures", checkCount, failureCount))

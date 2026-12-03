@@ -91,8 +91,9 @@ clears the numbers but leaves the clock paused or running as it was.
 
 `>>` in the title bar opens the loose match window, attached to the right
 of the main window. It lists lines with a portal word but no buy phrase,
-one per player, newest first, at most 50. **Invite** invites that player
-(even in dry run, and skipping the invite throttles, since it is your
+one per player, newest first, at most 50, and each line drops off a
+minute after it was said (a repeat lists the player again). **Invite**
+invites that player (even in dry run, and skipping the invite throttles, since it is your
 click) and their message carries over to the main window once they join.
 
 ## Commands
