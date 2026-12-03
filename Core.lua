@@ -201,7 +201,7 @@ local function HandleCandidate(sourceKey, text, sender, senderGuid, channelBaseN
     -- competing mage's advert as a customer. List the exact line in the
     -- loose match window and let the seller decide instead of inviting blind.
     if reason == "loose-subject" then
-        LooseList.Add(looseMatches, PlayerKey(senderGuid, shortName), sender, text)
+        LooseList.Add(looseMatches, PlayerKey(senderGuid, shortName), sender, text, GetTime())
         MagePortalSeller.RefreshWindows()
         return
     end
@@ -357,19 +357,23 @@ function MagePortalSeller.InviteLooseMatch(guid)
     return true, "ok"
 end
 
--- Seconds of play not yet added to the session; added once a whole second
--- has built up, so the saved total is not rewritten every frame.
+-- Seconds since the last once-a-second tick; the work runs once a whole
+-- second has built up, so the saved total is not rewritten every frame.
 local unsavedElapsedSeconds = 0
--- Counts session time while the client runs. Started from ADDON_LOADED,
--- once MagePortalSellerSession exists; logged out time is never counted
--- because nothing runs.
-local sessionTimerFrame = CreateFrame("Frame")
-local function AccumulateSessionTime(_, elapsed)
+-- Once a second: counts session time (Session.AddElapsed ignores it while
+-- paused), redraws the timer, and drops loose matches older than a minute.
+-- Started from ADDON_LOADED, once MagePortalSellerSession exists; logged
+-- out time is never counted because nothing runs.
+local secondTickFrame = CreateFrame("Frame")
+local function RunSecondTick(_, elapsed)
     unsavedElapsedSeconds = unsavedElapsedSeconds + elapsed
     if unsavedElapsedSeconds < 1 then return end
     Session.AddElapsed(MagePortalSellerSession, unsavedElapsedSeconds)
     unsavedElapsedSeconds = 0
     if MagePortalSeller.RefreshTimer then MagePortalSeller.RefreshTimer() end
+    if LooseList.RemoveExpired(looseMatches, GetTime()) > 0 then
+        MagePortalSeller.RefreshWindows()
+    end
 end
 
 local eventFrame = CreateFrame("Frame")
@@ -389,7 +393,7 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         Config.MigrateVetoToWeakBlock(MagePortalSellerDB)
         Config.BackfillDefaults(MagePortalSellerDB, defaultSettings)
         MagePortalSellerSession = Session.Backfill(MagePortalSellerSession)
-        sessionTimerFrame:SetScript("OnUpdate", AccumulateSessionTime)
+        secondTickFrame:SetScript("OnUpdate", RunSecondTick)
         Print("loaded. /mps for status.")
         return
     end
