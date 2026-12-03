@@ -108,6 +108,7 @@ do
     Session.RecordRequest(session, "G1", "port")
     Session.RecordTrade(session, "G1", 100)
     Session.RecordZoneMismatch(session, "G1", "Undercity")
+    Session.SetPaused(session, false)
     Session.AddElapsed(session, 12.5)
     local sameTable = session
     Session.Reset(session)
@@ -121,9 +122,47 @@ end
 
 do
     local session = Session.Backfill(nil)
+    Session.SetPaused(session, false)
     Session.AddElapsed(session, 1.5)
     Session.AddElapsed(session, 1.5)
     expectEqual("elapsed accumulates", session.elapsedSeconds, 3)
+end
+
+do
+    local session = Session.Backfill(nil)
+    expectEqual("a new session starts paused", session.isPaused, true)
+    Session.AddElapsed(session, 5)
+    expectEqual("a paused session does not count time", session.elapsedSeconds, 0)
+    Session.SetPaused(session, false)
+    Session.AddElapsed(session, 5)
+    expectEqual("a resumed session counts time", session.elapsedSeconds, 5)
+    Session.Reset(session)
+    expectEqual("reset keeps a running session running", session.isPaused, false)
+end
+
+do
+    local saved = { elapsedSeconds = 50, goldEarnedCopper = 0, isPaused = false }
+    expectEqual("backfill keeps a saved running state",
+        Session.Backfill(saved).isPaused, false)
+end
+
+do
+    local session = Session.Backfill(nil)
+    Session.SetPaused(session, false)
+    Session.PauseForLogout(session)
+    expectEqual("logout pauses a running session", session.isPaused, true)
+    Session.ResumeAfterReload(session)
+    expectEqual("a reload resumes a session that was running", session.isPaused, false)
+
+    Session.SetPaused(session, true)
+    Session.PauseForLogout(session)
+    Session.ResumeAfterReload(session)
+    expectEqual("a reload leaves a paused session paused", session.isPaused, true)
+
+    Session.SetPaused(session, false)
+    Session.PauseForLogout(session)
+    expectEqual("a real logout leaves the session paused at the next login",
+        session.isPaused, true)
 end
 
 print(string.format("%d checks, %d failures", checkCount, failureCount))
