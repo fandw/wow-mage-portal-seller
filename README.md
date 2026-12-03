@@ -76,12 +76,18 @@ Under the table:
 - **Gold earned**: net gold from completed trades with group members this
   session. A member who leaves takes their row but not their tip. The
   refresh icon after it resets the session.
-- **Session**: time played since the last reset (`h:mm:ss`) and gold per
-  hour. Gold per hour shows `-` for the first minute.
+- **Session**: session time since the last reset (`h:mm:ss`) and gold per
+  hour. Gold per hour shows `-` until the session clock reaches one minute,
+  whatever has been earned by then, so one early tip does not show as an
+  absurd rate.
+- **Pause / Resume**: one button that stops or restarts the session clock.
+  A new session starts paused, and logging out pauses it; press Resume
+  when you start selling. A `/reload` keeps it running if it was. Trades
+  are still recorded while paused.
 
 The session, and each row's request and tip, are saved per character: they
-survive `/reload` and logging out, and the timer does not count time spent
-logged out. Only the refresh icon ends a session.
+survive `/reload` and logging out. Only the refresh icon ends a session; it
+clears the numbers but leaves the clock paused or running as it was.
 
 `>>` in the title bar opens the loose match window, attached to the right
 of the main window. It lists lines with a portal word but no buy phrase,

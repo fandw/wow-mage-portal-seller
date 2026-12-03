@@ -251,16 +251,30 @@ resetButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 local sessionTimeText = mainWindow:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 sessionTimeText:SetPoint("BOTTOMLEFT", 12, 10)
 
--- Redraws the session time and gold per hour; called every second.
+-- One button that pauses a running session and resumes a paused one; its
+-- label is the action a click takes.
+local pauseResumeButton = CreateFrame("Button", nil, mainWindow, "UIPanelButtonTemplate")
+pauseResumeButton:SetSize(70, 20)
+pauseResumeButton:SetPoint("BOTTOMRIGHT", -12, 8)
+
+-- Redraws the session time, gold per hour and the pause button's label;
+-- called every second.
 local function RefreshTimer()
     if not mainWindow:IsShown() then return end
     local session = MagePortalSellerSession
     local goldPerHourCopper = Display.GoldPerHourCopper(
         session.goldEarnedCopper, session.elapsedSeconds)
     local goldPerHourText = goldPerHourCopper and Display.FormatCopper(goldPerHourCopper) or "-"
-    sessionTimeText:SetText(string.format("Session: %s     %s / hour",
-        Display.FormatDuration(session.elapsedSeconds), goldPerHourText))
+    local pausedSuffix = session.isPaused and " (paused)" or ""
+    sessionTimeText:SetText(string.format("Session: %s%s     %s / hour",
+        Display.FormatDuration(session.elapsedSeconds), pausedSuffix, goldPerHourText))
+    pauseResumeButton:SetText(session.isPaused and "Resume" or "Pause")
 end
+
+pauseResumeButton:SetScript("OnClick", function()
+    Session.SetPaused(MagePortalSellerSession, not MagePortalSellerSession.isPaused)
+    RefreshTimer()
+end)
 MagePortalSeller.RefreshTimer = RefreshTimer
 
 -- Redraws the member table and the stats from the session and the roster.

@@ -379,6 +379,8 @@ eventFrame:RegisterEvent("CHAT_MSG_SAY")
 eventFrame:RegisterEvent("CHAT_MSG_YELL")
 eventFrame:RegisterEvent("CHAT_MSG_WHISPER")
 eventFrame:RegisterEvent("GROUP_ROSTER_UPDATE")
+eventFrame:RegisterEvent("PLAYER_LOGOUT")
+eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         local loadedAddonName = ...
@@ -389,6 +391,22 @@ eventFrame:SetScript("OnEvent", function(self, event, ...)
         MagePortalSellerSession = Session.Backfill(MagePortalSellerSession)
         sessionTimerFrame:SetScript("OnUpdate", AccumulateSessionTime)
         Print("loaded. /mps for status.")
+        return
+    end
+    -- PLAYER_LOGOUT fires for a /reload too, so the pause is undone when
+    -- PLAYER_ENTERING_WORLD reports a reload (its second argument). If the
+    -- client did not pass that argument, a reload would also leave the
+    -- session paused: the safe way round.
+    if event == "PLAYER_LOGOUT" then
+        Session.PauseForLogout(MagePortalSellerSession)
+        return
+    end
+    if event == "PLAYER_ENTERING_WORLD" then
+        local _, isReloadingUi = ...
+        if isReloadingUi then
+            Session.ResumeAfterReload(MagePortalSellerSession)
+            MagePortalSeller.RefreshWindows()
+        end
         return
     end
     if event == "GROUP_ROSTER_UPDATE" then

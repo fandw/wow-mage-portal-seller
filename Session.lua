@@ -1,6 +1,7 @@
 -- Pure bookkeeping for the selling session saved in MagePortalSellerSession:
--- elapsed time, gold earned from trades with group members, and each
--- member's request message, tip and zone mismatch, all keyed by GUID.
+-- elapsed time and whether it is paused, gold earned from trades with group
+-- members, and each member's request message, tip and zone mismatch, all
+-- keyed by GUID.
 -- MUST NOT reference any WoW global: Core.lua and the windows hand in plain
 -- values, so the rules are testable outside the game.
 local _, MagePortalSeller = ...
@@ -14,10 +15,12 @@ local memberMapKeys = { "requestMessageByGuid", "tipCopperByGuid", "zoneMismatch
 
 -- Returns a usable session: a new one for nil, otherwise the same table
 -- with any missing field filled in (a first login, or a session saved by an
--- older version).
+-- older version). A new session starts paused: the clock only runs once
+-- the seller presses Resume.
 function Session.Backfill(session)
     session = session or {}
     session.elapsedSeconds = session.elapsedSeconds or 0
+    if session.isPaused == nil then session.isPaused = true end
     session.goldEarnedCopper = session.goldEarnedCopper or 0
     for _, key in ipairs(memberMapKeys) do
         if type(session[key]) ~= "table" then session[key] = {} end
@@ -26,7 +29,8 @@ function Session.Backfill(session)
 end
 
 -- Empties the session in place: the saved-variable global must keep
--- pointing at the same table.
+-- pointing at the same table. The pause state is left as it is, so a reset
+-- while selling keeps the clock running.
 function Session.Reset(session)
     session.elapsedSeconds = 0
     session.goldEarnedCopper = 0
@@ -35,8 +39,30 @@ function Session.Reset(session)
     end
 end
 
+-- Counts seconds towards the session; does nothing while paused.
 function Session.AddElapsed(session, seconds)
+    if session.isPaused then return end
     session.elapsedSeconds = session.elapsedSeconds + seconds
+end
+
+function Session.SetPaused(session, isPaused)
+    session.isPaused = isPaused
+end
+
+-- Called on PLAYER_LOGOUT, which fires for a /reload as well as a real
+-- logout. Pauses the session and remembers whether it was running, so
+-- ResumeAfterReload can undo the pause when it was only a reload.
+function Session.PauseForLogout(session)
+    session.wasRunningAtLogout = not session.isPaused
+    session.isPaused = true
+end
+
+-- Called when the UI comes back from a /reload: resumes the session if
+-- PauseForLogout paused a running one. After a real logout this is never
+-- called, so the session stays paused.
+function Session.ResumeAfterReload(session)
+    if session.wasRunningAtLogout then session.isPaused = false end
+    session.wasRunningAtLogout = nil
 end
 
 function Session.RecordRequest(session, guid, message)
