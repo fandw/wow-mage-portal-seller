@@ -36,11 +36,11 @@ stock sentences.
     two-word name), then `InitiateTrade("target")` in the same click
     (`InitiateTrade` verified to open a trade from a click-time call). Out of
     trade range the game shows its own error and only the target happens.
-  - The square marker: in the same click, `SetRaidTarget("target", 6)`
-    unless `GetRaidTargetIndex("target")` is already 6 (the call toggles, so
-    a second click would otherwise remove it). The game moves the square off
-    the previous holder. Needs raid leader or assistant; not verified on
-    Forever yet.
+  - The square marker: a second macro line, `/tm !6` ("!" sets without
+    toggling, so a second click keeps it; verified in game). The game moves
+    the square off the previous holder. Needs raid leader or assistant.
+    `SetRaidTarget("target", 6)` from addon code was tried first and does
+    nothing on Forever.
   - Right click: at click time the addon looks up the member's current raid
     slot by name and calls `UnitPopup_OpenMenu` (verified to exist). Entries
     the game protects (Set Focus, possibly others) may report "interface

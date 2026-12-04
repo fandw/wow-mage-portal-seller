@@ -21,6 +21,11 @@ local NEGATIVE_TIP_RED, NEGATIVE_TIP_GREEN, NEGATIVE_TIP_BLUE = 1, 0.82, 0
 -- Raid target marker set on a buyer when their name is left clicked
 -- (1 star ... 6 square ... 8 skull).
 local SQUARE_RAID_TARGET_INDEX = 6
+-- Second line of the name cell macro: marks the new target with the square.
+-- "!" only sets the marker, never toggles it off, so clicking a buyer who
+-- already has it keeps it. SetRaidTarget from addon code does nothing on
+-- Forever (seen in game); this macro command works.
+local MARK_TARGET_SQUARE_MACRO_LINE = "/tm !" .. SQUARE_RAID_TARGET_INDEX
 
 local function PrintWindowMessage(message)
     print("|cff33ff99MPS|r " .. message)
@@ -207,22 +212,18 @@ local function IsActingHalfOfClick(isDown)
 end
 
 -- Runs after the secure part of a name cell click. Left: the macro has just
--- targeted the member, so mark them with the square (unless they already
--- have it: SetRaidTarget toggles) and open a trade. Right: the game's player
--- menu for them.
+-- targeted and square-marked the member, so open a trade. Right: the game's
+-- player menu for them.
 local function OnNameButtonPostClick(nameButton, mouseButton, isDown)
     if not IsActingHalfOfClick(isDown) then return end
     local row = nameButton:GetParent().boundRow
     if not row or not row.name then return end
     if mouseButton == "LeftButton" then
         -- The macro targets by name, and /target also takes partial names;
-        -- never mark or trade someone else if it did not land on this member.
+        -- never trade someone else if it did not land on this member.
         if not row.guid or UnitGUID("target") ~= row.guid then
             PrintWindowMessage("could not target " .. row.name)
             return
-        end
-        if GetRaidTargetIndex("target") ~= SQUARE_RAID_TARGET_INDEX then
-            SetRaidTarget("target", SQUARE_RAID_TARGET_INDEX)
         end
         InitiateTrade("target")
     elseif mouseButton == "RightButton" and row.guid then
@@ -324,7 +325,8 @@ local function BindRow(rowFrame, row)
     -- A member with no name yet gets no macro, never "/target ?".
     if row.name then
         rowFrame.nameButton:SetAttribute("type1", "macro")
-        rowFrame.nameButton:SetAttribute("macrotext1", "/target " .. row.name)
+        rowFrame.nameButton:SetAttribute("macrotext1",
+            "/target " .. row.name .. "\n" .. MARK_TARGET_SQUARE_MACRO_LINE)
     else
         rowFrame.nameButton:SetAttribute("type1", nil)
     end
