@@ -16,8 +16,8 @@ title:SetText("Mage Portal Seller")
 
 local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-hint:SetText("One term per line. Changes save when you click out of a box. "
-    .. "Veto beats buy markers; buy markers beat weak block.")
+hint:SetText("One term per line (quick whispers: one sentence per line). Changes save "
+    .. "when you click out of a box. Veto beats buy markers; buy markers beat weak block.")
 
 -- One function per control that copies its saved value into it; OnShow runs
 -- them all so edits made through slash commands appear.
@@ -29,9 +29,10 @@ local function PrintOptionsMessage(message)
     print("|cff33ff99MPS|r " .. message)
 end
 
--- Builds one labelled, scrollable word-list box with a reset button below
--- it. offsetX/offsetY place the label's top-left corner on the panel.
-local function CreateWordListBox(settingKey, labelText, offsetX, offsetY)
+-- Builds one labelled, scrollable list box, with a reset button below it
+-- when hasResetButton is true. offsetX/offsetY place the label's top-left
+-- corner on the panel. parseText turns the box's text into the saved list.
+local function CreateWordListBox(settingKey, labelText, offsetX, offsetY, parseText, hasResetButton)
     local label = panel:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     label:SetPoint("TOPLEFT", offsetX, offsetY)
     label:SetText(labelText)
@@ -75,19 +76,21 @@ local function CreateWordListBox(settingKey, labelText, offsetX, offsetY)
     end)
     editBox:SetScript("OnEscapePressed", editBox.ClearFocus)
     editBox:SetScript("OnEditFocusLost", function(self)
-        MagePortalSellerDB[settingKey] = Config.ParseTermList(self:GetText())
+        MagePortalSellerDB[settingKey] = parseText(self:GetText())
         self:SetText(Config.FormatTermList(MagePortalSellerDB[settingKey]))
     end)
 
-    local resetButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    resetButton:SetSize(140, 22)
-    resetButton:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -4)
-    resetButton:SetText("Reset to defaults")
-    resetButton:SetScript("OnClick", function()
-        MagePortalSellerDB[settingKey] =
-            Config.CopyArray(MagePortalSeller.defaultSettings[settingKey])
-        editBox:SetText(Config.FormatTermList(MagePortalSellerDB[settingKey]))
-    end)
+    if hasResetButton then
+        local resetButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        resetButton:SetSize(140, 22)
+        resetButton:SetPoint("TOPLEFT", holder, "BOTTOMLEFT", 0, -4)
+        resetButton:SetText("Reset to defaults")
+        resetButton:SetScript("OnClick", function()
+            MagePortalSellerDB[settingKey] =
+                Config.CopyArray(MagePortalSeller.defaultSettings[settingKey])
+            editBox:SetText(Config.FormatTermList(MagePortalSellerDB[settingKey]))
+        end)
+    end
 
     refreshFunctions[#refreshFunctions + 1] = function()
         editBox:SetText(Config.FormatTermList(MagePortalSellerDB[settingKey]))
@@ -97,11 +100,14 @@ end
 -- Each list block is label 14 + gap 4 + box 130 + gap 4 + button 22 tall;
 -- rows are 190 apart to leave a margin. Three 190-wide columns, 200 apart,
 -- in the order the matcher checks them.
-CreateWordListBox("subjectKeywords", "Subject keywords", 16, -60)
-CreateWordListBox("vetoTerms", "Veto", 216, -60)
-CreateWordListBox("buyMarkers", "Buy markers", 416, -60)
-CreateWordListBox("weakBlockTerms", "Weak block", 16, -250)
-CreateWordListBox("watchedChannelPrefixes", "Watched channels", 216, -250)
+CreateWordListBox("subjectKeywords", "Subject keywords", 16, -60, Config.ParseTermList, true)
+CreateWordListBox("vetoTerms", "Veto", 216, -60, Config.ParseTermList, true)
+CreateWordListBox("buyMarkers", "Buy markers", 416, -60, Config.ParseTermList, true)
+CreateWordListBox("weakBlockTerms", "Weak block", 16, -250, Config.ParseTermList, true)
+CreateWordListBox("watchedChannelPrefixes", "Watched channels", 216, -250,
+    Config.ParseTermList, true)
+-- Ships empty, so it has no reset button: resetting would only wipe it.
+CreateWordListBox("quickWhispers", "Quick whispers", 416, -250, Config.ParseSentenceList, false)
 
 -- Builds one labelled whole-number box. Saves on Enter or loss of focus;
 -- invalid input reverts to the saved value and prints why.
