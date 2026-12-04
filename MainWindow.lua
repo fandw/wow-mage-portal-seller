@@ -220,6 +220,28 @@ local function OnNameButtonPostClick(nameButton, mouseButton, isDown)
     end
 end
 
+-- Right click on a request cell: a menu of the seller's quick whispers for
+-- that member; clicking one whispers it as typed.
+local function OnRequestCellMouseUp(requestCell, mouseButton)
+    if mouseButton ~= "RightButton" then return end
+    local row = requestCell:GetParent().boundRow
+    if not row or not row.name then return end
+    local memberName = row.name
+    MenuUtil.CreateContextMenu(requestCell, function(_, rootDescription)
+        rootDescription:CreateTitle("Whisper " .. memberName)
+        local sentences = MagePortalSellerDB.quickWhispers
+        if #sentences == 0 then
+            rootDescription:CreateTitle("No quick whispers: add them in /mps config")
+            return
+        end
+        for _, sentence in ipairs(sentences) do
+            rootDescription:CreateButton(sentence, function()
+                SendChatMessage(sentence, "WHISPER", nil, memberName)
+            end)
+        end
+    end)
+end
+
 -- Row frames, reused across refreshes; the pool only grows, to the largest
 -- group seen (a raid holds at most 39 other members).
 local rowFrames = {}
@@ -267,6 +289,7 @@ local function CreateRowFrame(rowIndex)
     requestCell.text:SetWordWrap(false)
     requestCell:SetScript("OnEnter", ShowFullTextTooltip)
     requestCell:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    requestCell:SetScript("OnMouseUp", OnRequestCellMouseUp)
     rowFrame.requestCell = requestCell
 
     local uninviteButton = CreateFrame("Button", nil, rowFrame, "UIPanelButtonTemplate")
