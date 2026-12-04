@@ -28,6 +28,9 @@ local defaultSettings = {
     buyMarkers = Matcher.defaultLists.buyMarkers,
     vetoTerms = Matcher.defaultLists.vetoTerms,
     weakBlockTerms = Matcher.defaultLists.weakBlockTerms,
+    -- Sentences offered by right clicking a member's request; the seller
+    -- writes their own on the options page.
+    quickWhispers = {},
 }
 -- Published so the options page's reset buttons copy from the same lists
 -- a fresh install gets.

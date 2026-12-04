@@ -47,6 +47,9 @@ click the minimap button.
   markers, weak block, watched channels. A box saves when you click out of it;
   terms are lowercased and blank lines and repeats dropped. Each has a
   "Reset to defaults" button.
+- A "Quick whispers" box, one sentence per line, for the main window's
+  whisper menu. Capitals and punctuation are kept as typed. It starts empty
+  and has no reset button.
 - Minimum seller level (1-60), invite cooldown in seconds, and max invites
   per minute. An invalid number snaps back and the reason prints in chat.
 
@@ -66,6 +69,22 @@ One row per group member except you:
 | `x` | removes them from the group |
 
 A row disappears when the member leaves or is removed.
+
+Quick actions on a row:
+
+- **Left click a name**: targets them and puts the square raid marker on
+  them (moving it off whoever had it; needs raid leader or assistant). If
+  the target does not land on that member, chat says "could not target
+  <name>" and the square lands on whatever you had targeted.
+- **Right click a name**: opens a trade with them, without changing your
+  target. Out of trade range the game shows its own error.
+- **Right click a request**: a menu of your quick whispers; pick one to
+  whisper it to that member. Write them in the "Quick whispers" box on the
+  options page.
+
+While you are in combat the game freezes the window, because the name
+cells are secure buttons: rows stop updating until combat ends, and
+closing, dragging or opening it prints "not during combat".
 
 **Raid only for now.** Party rosters have not been verified on Forever, so
 in a party the table shows a notice instead of rows, and trades are not

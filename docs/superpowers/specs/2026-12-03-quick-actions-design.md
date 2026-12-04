@@ -1,0 +1,67 @@
+# Quick actions on the member table: design
+
+Status: agreed in conversation, 2026-12-03.
+
+## Why
+
+While selling, the seller wants to act on a buyer straight from the main
+window's member table instead of finding the character in the world or
+typing: target and mark them, trade them, and whisper stock sentences.
+
+## What
+
+| Where | Click | Does |
+|-------|-------|------|
+| Name cell | left | targets the player and marks them with the square raid marker |
+| Name cell | right | opens a trade with them (revised 2026-12-04: the trade moved here from the left click, and the player menu was dropped) |
+| Request cell | right | a menu titled "Whisper <name>" with one entry per quick whisper sentence; clicking one whispers it |
+
+- The cells still look like a table: the name cell is a template-less
+  (invisible) secure button showing the same plain text, with only a faint
+  hover highlight. The `x` stays the only visible button in a row.
+- The request cell menu works on blank rows too (players invited by hand).
+  With no sentences it shows a single line pointing to `/mps config`.
+- A sixth options box, "Quick whispers": one sentence per line, trimmed,
+  blank lines and exact repeats dropped, capitals and punctuation kept. It
+  ships empty and has no "Reset to defaults" button (it would only wipe the
+  list). Saved in `MagePortalSellerDB.quickWhispers` like the other lists, so
+  it survives logout, `/reload` and addon updates.
+
+## How (decided)
+
+- Everything goes by the name shown in the row, never a raid slot, since
+  slots shift as people join and leave:
+  - Left click: secure macro `/target <full name>` (verified in game with a
+    two-word name).
+  - The square marker: a second macro line, `/tm !6` ("!" sets without
+    toggling, so a second click keeps it; verified in game). The game moves
+    the square off the previous holder. Needs raid leader or assistant.
+    `SetRaidTarget("target", 6)` from addon code was tried first and does
+    nothing on Forever.
+  - Right click: at click time the addon looks up the member's current raid
+    slot by GUID and calls `InitiateTrade(slot)` (verified to open a trade
+    from a click-time call). Out of trade range the game shows its own
+    error.
+  - The whisper menu uses `MenuUtil.CreateContextMenu` (verified to exist).
+- Combat: the secure name buttons freeze the main window while in combat.
+  The table defers its redraw to `PLAYER_REGEN_ENABLED` (gold and timer text
+  still update); closing, dragging and shift-click opening print "not during
+  combat" instead of failing. Each row keeps acting on the name it shows.
+
+## Approaches considered
+
+- Secure `target` action on the raid slot (`unit` attribute): rejected, a
+  slot shift during combat would target the wrong player.
+- Trade only, no target (plain button, no combat freeze): rejected, the
+  seller wants the target.
+- Player menu on the right click (`UnitPopup_OpenMenu`): built, then
+  dropped by the seller in favour of trading there.
+
+## Not in scope
+
+Placeholders such as `{name}` in sentences; quick actions in the loose match
+window; party support (rows only exist in a raid).
+
+## Left to the builder
+
+Hover highlight texture; the exact text of the empty-list hint.

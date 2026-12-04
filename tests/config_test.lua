@@ -169,6 +169,29 @@ expectArray("FormatTermList output parses back to the same list",
     Config.ParseTermList(Config.FormatTermList(Matcher.defaultLists.buyMarkers)),
     Matcher.defaultLists.buyMarkers)
 
+-- ParseSentenceList reads the quick whispers box: whole sentences are
+-- whispered as typed, so case and punctuation must survive.
+expectArray("ParseSentenceList trims and drops blanks and repeats, keeping case",
+    Config.ParseSentenceList("  Portal is up, click it! \n\nThanks\nThanks\n  "),
+    { "Portal is up, click it!", "Thanks" })
+expectArray("ParseSentenceList of an empty box is an empty list",
+    Config.ParseSentenceList(""), {})
+expectArray("ParseSentenceList only drops exact repeats",
+    Config.ParseSentenceList("thanks\nThanks"), { "thanks", "Thanks" })
+
+-- The quick whispers list ships empty and is the seller's once saved.
+local quickWhisperDefaults = { quickWhispers = {} }
+local databaseWithoutQuickWhispers = {}
+Config.BackfillDefaults(databaseWithoutQuickWhispers, quickWhisperDefaults)
+expectArray("a missing quick whispers list is filled in empty",
+    databaseWithoutQuickWhispers.quickWhispers, {})
+expectEqual("the filled-in list is a copy, not the defaults table",
+    databaseWithoutQuickWhispers.quickWhispers ~= quickWhisperDefaults.quickWhispers, true)
+local databaseWithQuickWhispers = { quickWhispers = { "Hi" } }
+Config.BackfillDefaults(databaseWithQuickWhispers, quickWhisperDefaults)
+expectArray("a saved quick whispers list is kept",
+    databaseWithQuickWhispers.quickWhispers, { "Hi" })
+
 -- Asserts both returns of ParseBoundedInteger for one input.
 local function expectParsedInteger(label, text, minimum, maximum,
         expectedNumber, expectedReason)

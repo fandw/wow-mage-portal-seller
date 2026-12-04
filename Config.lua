@@ -17,6 +17,7 @@ local userOwnedListKeys = {
     watchedChannelPrefixes = true,
     vetoTerms = true,
     weakBlockTerms = true,
+    quickWhispers = true,
 }
 
 -- Returns a shallow copy of an array, so edits to the DB never mutate the
@@ -76,6 +77,22 @@ function Config.ParseTermList(text)
         end
     end
     return terms
+end
+
+-- Turns the quick whispers box into a sentence list: one sentence per line,
+-- trimmed, blank lines and exact repeats dropped. Unlike ParseTermList it
+-- keeps case and punctuation, because each line is whispered as typed.
+function Config.ParseSentenceList(text)
+    local sentences = {}
+    local alreadyAdded = {}
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+        local sentence = line:match("^%s*(.-)%s*$")
+        if sentence ~= "" and not alreadyAdded[sentence] then
+            alreadyAdded[sentence] = true
+            sentences[#sentences + 1] = sentence
+        end
+    end
+    return sentences
 end
 
 -- The reverse of ParseTermList, for filling a list box.
