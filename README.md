@@ -72,15 +72,12 @@ A row disappears when the member leaves or is removed.
 
 Quick actions on a row:
 
-- **Left click a name**: targets them, puts the square raid marker on them
-  (moving it off whoever had it; needs raid leader or assistant) and opens
-  a trade. Out of trade range you only get the target and the marker. If
-  the target does not land on that member, no trade opens and chat says
-  "could not target <name>" (the square then lands on whatever you had
-  targeted).
-- **Right click a name**: the game's usual player menu. Entries the game
-  protects, such as Set Focus, may answer "interface action failed" because
-  an addon opened the menu.
+- **Left click a name**: targets them and puts the square raid marker on
+  them (moving it off whoever had it; needs raid leader or assistant). If
+  the target does not land on that member, chat says "could not target
+  <name>" and the square lands on whatever you had targeted.
+- **Right click a name**: opens a trade with them, without changing your
+  target. Out of trade range the game shows its own error.
 - **Right click a request**: a menu of your quick whispers; pick one to
   whisper it to that member. Write them in the "Quick whispers" box on the
   options page.

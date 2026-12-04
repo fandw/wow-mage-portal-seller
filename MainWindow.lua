@@ -205,32 +205,28 @@ end
 -- secure templates act only on the press or the release, chosen by the
 -- ActionButtonUseKeyDown setting; older ones act on every registered half.
 -- The name button listens to both so the macro always runs, and this keeps
--- the marker and trade from running twice.
+-- the addon's own part from running twice.
 local function IsActingHalfOfClick(isDown)
     local isKeyDownSettingOn = GetCVarBool("ActionButtonUseKeyDown") and true or false
     return (isDown and true or false) == isKeyDownSettingOn
 end
 
 -- Runs after the secure part of a name cell click. Left: the macro has just
--- targeted and square-marked the member, so open a trade. Right: the game's
--- player menu for them.
+-- targeted and square-marked the member; say so if it missed them. Right:
+-- opens a trade with the member's current raid slot (no secure part, and no
+-- target needed: InitiateTrade takes the unit).
 local function OnNameButtonPostClick(nameButton, mouseButton, isDown)
     if not IsActingHalfOfClick(isDown) then return end
     local row = nameButton:GetParent().boundRow
     if not row or not row.name then return end
     if mouseButton == "LeftButton" then
-        -- The macro targets by name, and /target also takes partial names;
-        -- never trade someone else if it did not land on this member.
+        -- The macro targets by name, and /target also takes partial names.
         if not row.guid or UnitGUID("target") ~= row.guid then
             PrintWindowMessage("could not target " .. row.name)
-            return
         end
-        InitiateTrade("target")
     elseif mouseButton == "RightButton" and row.guid then
         local unit = FindRaidUnitByGuid(row.guid)
-        if unit then
-            UnitPopup_OpenMenu("RAID", { unit = unit, name = row.name })
-        end
+        if unit then InitiateTrade(unit) end
     end
 end
 

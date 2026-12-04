@@ -6,15 +6,14 @@ Status: agreed in conversation, 2026-12-03.
 
 While selling, the seller wants to act on a buyer straight from the main
 window's member table instead of finding the character in the world or
-typing: target and trade them, reach the usual player menu, and whisper
-stock sentences.
+typing: target and mark them, trade them, and whisper stock sentences.
 
 ## What
 
 | Where | Click | Does |
 |-------|-------|------|
-| Name cell | left | targets the player, marks them with the square raid marker, then opens a trade with them |
-| Name cell | right | the game's player menu for that member |
+| Name cell | left | targets the player and marks them with the square raid marker |
+| Name cell | right | opens a trade with them (revised 2026-12-04: the trade moved here from the left click, and the player menu was dropped) |
 | Request cell | right | a menu titled "Whisper <name>" with one entry per quick whisper sentence; clicking one whispers it |
 
 - The cells still look like a table: the name cell is a template-less
@@ -33,18 +32,16 @@ stock sentences.
 - Everything goes by the name shown in the row, never a raid slot, since
   slots shift as people join and leave:
   - Left click: secure macro `/target <full name>` (verified in game with a
-    two-word name), then `InitiateTrade("target")` in the same click
-    (`InitiateTrade` verified to open a trade from a click-time call). Out of
-    trade range the game shows its own error and only the target happens.
+    two-word name).
   - The square marker: a second macro line, `/tm !6` ("!" sets without
     toggling, so a second click keeps it; verified in game). The game moves
     the square off the previous holder. Needs raid leader or assistant.
     `SetRaidTarget("target", 6)` from addon code was tried first and does
     nothing on Forever.
   - Right click: at click time the addon looks up the member's current raid
-    slot by name and calls `UnitPopup_OpenMenu` (verified to exist). Entries
-    the game protects (Set Focus, possibly others) may report "interface
-    action failed" because an addon opened the menu.
+    slot by GUID and calls `InitiateTrade(slot)` (verified to open a trade
+    from a click-time call). Out of trade range the game shows its own
+    error.
   - The whisper menu uses `MenuUtil.CreateContextMenu` (verified to exist).
 - Combat: the secure name buttons freeze the main window while in combat.
   The table defers its redraw to `PLAYER_REGEN_ENABLED` (gold and timer text
@@ -57,8 +54,8 @@ stock sentences.
   slot shift during combat would target the wrong player.
 - Trade only, no target (plain button, no combat freeze): rejected, the
   seller wants the target.
-- Secure `togglemenu` for the right click: rejected for now, it needs a
-  `unit` attribute, i.e. the raid slot again.
+- Player menu on the right click (`UnitPopup_OpenMenu`): built, then
+  dropped by the seller in favour of trading there.
 
 ## Not in scope
 
