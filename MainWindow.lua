@@ -18,6 +18,22 @@ local MAXIMUM_MESSAGE_CHARACTERS = 30
 local ZONE_MISMATCH_WHISPER_TEXT = "sorry, wrong city"
 -- Gold coloured text for a tip the seller paid out.
 local NEGATIVE_TIP_RED, NEGATIVE_TIP_GREEN, NEGATIVE_TIP_BLUE = 1, 0.82, 0
+-- Raid target marker set on a buyer when their name is left clicked
+-- (1 star ... 6 square ... 8 skull).
+local SQUARE_RAID_TARGET_INDEX = 6
+
+local function PrintWindowMessage(message)
+    print("|cff33ff99MPS|r " .. message)
+end
+
+-- The name cells are secure buttons, so while in combat the game blocks
+-- showing, hiding or moving the window and changing its rows. Returns true
+-- (after telling the seller) when the action must be skipped.
+local function RefuseDuringCombat()
+    if not InCombatLockdown() then return false end
+    PrintWindowMessage("not during combat")
+    return true
+end
 
 -- Left edge and width of each table column, shared by the header and rows.
 local columnLayout = {
@@ -59,7 +75,10 @@ local closeButton = CreateFrame("Button", nil, titleBar, "UIPanelButtonTemplate"
 closeButton:SetSize(24, 20)
 closeButton:SetPoint("RIGHT", -3, 0)
 closeButton:SetText("X")
-closeButton:SetScript("OnClick", function() mainWindow:Hide() end)
+closeButton:SetScript("OnClick", function()
+    if RefuseDuringCombat() then return end
+    mainWindow:Hide()
+end)
 
 -- Set by LooseWindow.lua; the ">>" button does nothing until then.
 local looseWindowToggleHandler = nil
@@ -84,7 +103,10 @@ looseToggleButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 -- Saves where the seller left the window. SetUserPlaced(false) keeps the
 -- client's own layout cache out of it, so MagePortalSellerDB is the only
 -- source of the position.
-titleBar:SetScript("OnDragStart", function() mainWindow:StartMoving() end)
+titleBar:SetScript("OnDragStart", function()
+    if RefuseDuringCombat() then return end
+    mainWindow:StartMoving()
+end)
 titleBar:SetScript("OnDragStop", function()
     mainWindow:StopMovingOrSizing()
     mainWindow:SetUserPlaced(false)
@@ -155,6 +177,49 @@ local function OnUninviteEnter(button)
     GameTooltip:Show()
 end
 
+-- The raid unit ("raid3") of the member with this GUID right now, or nil
+-- if they have left. Looked up at click time because slots shift as people
+-- join and leave.
+local function FindRaidUnitByGuid(guid)
+    for memberIndex, member in ipairs(MagePortalSeller.GatherRoster()) do
+        if member.guid == guid then return "raid" .. memberIndex end
+    end
+    return nil
+end
+
+-- True for the one half of a click the secure template acts on: newer
+-- clients act on the press or the release depending on the
+-- ActionButtonUseKeyDown setting, older ones on the release. The name
+-- button listens to both so the macro always runs, and this keeps the
+-- addon's own part from running twice.
+local function IsActingHalfOfClick(isDown)
+    return (isDown and true or false) == (GetCVarBool("ActionButtonUseKeyDown") and true or false)
+end
+
+-- Runs after the secure part of a name cell click. Left: the macro has just
+-- targeted the member, so mark them with the square (unless they already
+-- have it: SetRaidTarget toggles) and open a trade. Right: the game's player
+-- menu for them.
+local function OnNameButtonPostClick(nameButton, mouseButton, isDown)
+    if not IsActingHalfOfClick(isDown) then return end
+    local row = nameButton:GetParent().boundRow
+    if not row or not row.name or not row.guid then return end
+    if mouseButton == "LeftButton" then
+        -- The macro targets by name; never mark or trade someone else if it
+        -- did not land on this member.
+        if UnitGUID("target") ~= row.guid then return end
+        if GetRaidTargetIndex("target") ~= SQUARE_RAID_TARGET_INDEX then
+            SetRaidTarget("target", SQUARE_RAID_TARGET_INDEX)
+        end
+        InitiateTrade("target")
+    elseif mouseButton == "RightButton" then
+        local unit = FindRaidUnitByGuid(row.guid)
+        if unit then
+            UnitPopup_OpenMenu("RAID", { unit = unit, name = row.name })
+        end
+    end
+end
+
 -- Row frames, reused across refreshes; the pool only grows, to the largest
 -- group seen (a raid holds at most 39 other members).
 local rowFrames = {}
@@ -173,7 +238,21 @@ local function CreateRowFrame(rowIndex)
         text:SetWordWrap(false)
         return text
     end
-    rowFrame.nameText = CreateCellText("name", "LEFT")
+
+    -- The name cell is an invisible secure button that looks like the other
+    -- cells: targeting is protected, so only a secure button's hidden
+    -- "/target <name>" macro can do it. BindRow sets the macro.
+    local nameButton = CreateFrame("Button", nil, rowFrame, "SecureActionButtonTemplate")
+    nameButton:SetPoint("LEFT", columnLayout.name.left, 0)
+    nameButton:SetSize(columnLayout.name.width, ROW_HEIGHT)
+    nameButton:RegisterForClicks("LeftButtonUp", "LeftButtonDown", "RightButtonUp", "RightButtonDown")
+    nameButton:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+    nameButton.text = nameButton:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    nameButton.text:SetAllPoints()
+    nameButton.text:SetJustifyH("LEFT")
+    nameButton.text:SetWordWrap(false)
+    nameButton:SetScript("PostClick", OnNameButtonPostClick)
+    rowFrame.nameButton = nameButton
     rowFrame.levelText = CreateCellText("level", "RIGHT")
     rowFrame.tipText = CreateCellText("tip", "RIGHT")
 
@@ -204,7 +283,14 @@ end
 -- Fills one row frame from a Session.BuildRows row.
 local function BindRow(rowFrame, row)
     rowFrame.boundRow = row
-    rowFrame.nameText:SetText(Display.ShortenName(row.name or "?"))
+    rowFrame.nameButton.text:SetText(Display.ShortenName(row.name or "?"))
+    -- A member with no name yet gets no macro, never "/target ?".
+    if row.name then
+        rowFrame.nameButton:SetAttribute("type1", "macro")
+        rowFrame.nameButton:SetAttribute("macrotext1", "/target " .. row.name)
+    else
+        rowFrame.nameButton:SetAttribute("type1", nil)
+    end
     rowFrame.levelText:SetText((row.level and row.level > 0) and row.level or "-")
 
     local requestText, wasTruncated = "", false
@@ -277,9 +363,22 @@ pauseResumeButton:SetScript("OnClick", function()
 end)
 MagePortalSeller.RefreshTimer = RefreshTimer
 
+-- True when a table redraw was skipped during combat; the redraw runs as
+-- soon as combat ends.
+local isRedrawPendingAfterCombat = false
+
 -- Redraws the member table and the stats from the session and the roster.
+-- During combat only the stats change: the rows hold secure buttons.
 local function RefreshMainWindow()
     if not mainWindow:IsShown() then return end
+    goldEarnedText:SetText("Gold earned: "
+        .. Display.FormatCopper(MagePortalSellerSession.goldEarnedCopper))
+    RefreshTimer()
+    if InCombatLockdown() then
+        isRedrawPendingAfterCombat = true
+        return
+    end
+    isRedrawPendingAfterCombat = false
     local isInRaid = IsInRaid()
     notInRaidText:SetShown(not isInRaid)
     local rows = {}
@@ -296,10 +395,6 @@ local function RefreshMainWindow()
         rowFrames[rowIndex]:Hide()
     end
     tableContent:SetHeight(math.max(#rows, 1) * ROW_HEIGHT)
-
-    goldEarnedText:SetText("Gold earned: "
-        .. Display.FormatCopper(MagePortalSellerSession.goldEarnedCopper))
-    RefreshTimer()
 end
 MagePortalSeller.RefreshWindows = RefreshMainWindow
 
@@ -312,8 +407,16 @@ mainWindow:SetScript("OnShow", function() MagePortalSeller.RefreshWindows() end)
 
 -- Shows the window; does nothing when it is already open.
 function MagePortalSeller.OpenMainWindow()
-    if not mainWindow:IsShown() then mainWindow:Show() end
+    if mainWindow:IsShown() or RefuseDuringCombat() then return end
+    mainWindow:Show()
 end
+
+-- Catches up on a table redraw that combat held back.
+local combatEndFrame = CreateFrame("Frame")
+combatEndFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
+combatEndFrame:SetScript("OnEvent", function()
+    if isRedrawPendingAfterCombat then MagePortalSeller.RefreshWindows() end
+end)
 
 -- The saved position is read once the saved variables are loaded.
 local loginFrame = CreateFrame("Frame")
