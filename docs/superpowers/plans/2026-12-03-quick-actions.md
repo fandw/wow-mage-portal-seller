@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Left click a member's name to target and trade them, right click it for the player menu, right click their request for a quick whisper menu edited on the options page.
+**Goal:** Left click a member's name to target, square-mark and trade them, right click it for the player menu, right click their request for a quick whisper menu edited on the options page.
 
 **Architecture:** Pure parsing in Config.lua (offline tested); WoW glue in MainWindow.lua (secure name button, menus, combat guards) and Options.lua (sixth list box). Every action goes by the row's displayed name, never a stored raid slot.
 
@@ -24,6 +24,7 @@
 3. A row whose member left between redraw and click: right click finds no slot and must do nothing rather than error.
 4. A nil row name (roster entry with no name yet): name button must not get `/target nil` or `/target ?`.
 5. Empty quick whisper list: menu shows the hint line, never an empty menu or error.
+6. Re-clicking a buyer who already has the square must not remove it (SetRaidTarget toggles).
 
 ---
 
@@ -59,10 +60,10 @@
 
 - [ ] **Step 1:** Replace `rowFrame.nameText` with a `Button` from `SecureActionButtonTemplate`, no other template, sized to the name column, holding the name FontString and a hover highlight (`Interface\\QuestFrame\\UI-QuestTitleHighlight`, "ADD"). `RegisterForClicks("LeftButtonUp", "RightButtonUp")`; attribute `type1 = "macro"`.
 - [ ] **Step 2:** `BindRow` sets `macrotext1 = "/target " .. row.name` when `row.name` is non-nil, else clears `type1` to nil (Review Focus 4).
-- [ ] **Step 3:** `PostClick(button, mouseButton)`: left → `InitiateTrade("target")` only if `row.name` set; right → find index `i` in `GatherRoster()` whose `name == row.name`; if found `UnitPopup_OpenMenu("RAID", { unit = "raid" .. i, name = row.name })`, else nothing.
+- [ ] **Step 3:** `PostClick(button, mouseButton)`: left, only if `row.name` set → `if GetRaidTargetIndex("target") ~= SQUARE_RAID_TARGET_INDEX then SetRaidTarget("target", SQUARE_RAID_TARGET_INDEX) end` (constant 6, the call toggles), then `InitiateTrade("target")`; right → find index `i` in `GatherRoster()` whose `name == row.name`; if found `UnitPopup_OpenMenu("RAID", { unit = "raid" .. i, name = row.name })`, else nothing.
 - [ ] **Step 4:** Combat guards: `RefreshMainWindow` while `InCombatLockdown()` updates gold/timer text only and sets `isRedrawPendingAfterCombat`; a `PLAYER_REGEN_ENABLED` handler redraws when pending. Close button, title-bar drag start and `OpenMainWindow` print `"not during combat"` via the MPS prefix instead of acting. Reset button calls the guarded refresh.
 - [ ] **Step 5:** All tests + `luajit -bl MainWindow.lua` — Expected: pass. (Glue: no offline test; verified in game.)
-- [ ] **Step 6:** Commit `feat: left click a member's name to target and trade, right click for the player menu`.
+- [ ] **Step 6:** Commit `feat: left click a member's name to target, square-mark and trade, right click for the player menu`.
 
 ### Task 3: Quick whisper menu on the request cell
 
@@ -74,4 +75,4 @@
 
 ### In-game checklist (for the user)
 
-Left click name → target + trade (and nothing doubled); out of range → target only; right click name → player menu; right click request → whisper menu, whisper arrives; empty list → hint; enter combat → table stops updating, close prints "not during combat", catches up after combat; quick whispers survive logout.
+Left click name → target + square marker + trade (and nothing doubled); click the same buyer again → square stays; click another buyer → square moves; out of range → target only; right click name → player menu; right click request → whisper menu, whisper arrives; empty list → hint; enter combat → table stops updating, close prints "not during combat", catches up after combat; quick whispers survive logout.
