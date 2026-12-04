@@ -100,21 +100,30 @@ looseToggleButton:SetScript("OnEnter", function(self)
 end)
 looseToggleButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
--- Saves where the seller left the window. SetUserPlaced(false) keeps the
--- client's own layout cache out of it, so MagePortalSellerDB is the only
--- source of the position.
-titleBar:SetScript("OnDragStart", function()
-    if RefuseDuringCombat() then return end
-    mainWindow:StartMoving()
-end)
-titleBar:SetScript("OnDragStop", function()
+-- True between the start and end of a title bar drag, so a drag that
+-- combat interrupts can be finished before the window becomes protected.
+local isWindowBeingDragged = false
+
+-- Drops the window where it is and saves the position. SetUserPlaced(false)
+-- keeps the client's own layout cache out of it, so MagePortalSellerDB is
+-- the only source of the position.
+local function FinishWindowDrag()
+    if not isWindowBeingDragged then return end
+    isWindowBeingDragged = false
     mainWindow:StopMovingOrSizing()
     mainWindow:SetUserPlaced(false)
     local point, _, relativePoint, x, y = mainWindow:GetPoint(1)
     MagePortalSellerDB.mainWindowPosition = {
         point = point, relativePoint = relativePoint, x = x, y = y,
     }
+end
+
+titleBar:SetScript("OnDragStart", function()
+    if RefuseDuringCombat() then return end
+    isWindowBeingDragged = true
+    mainWindow:StartMoving()
 end)
+titleBar:SetScript("OnDragStop", FinishWindowDrag)
 
 -- Places one column's header label.
 local function CreateHeaderLabel(columnKey, text, justify)
@@ -187,13 +196,14 @@ local function FindRaidUnitByGuid(guid)
     return nil
 end
 
--- True for the one half of a click the secure template acts on: newer
--- clients act on the press or the release depending on the
--- ActionButtonUseKeyDown setting, older ones on the release. The name
--- button listens to both so the macro always runs, and this keeps the
--- addon's own part from running twice.
+-- True for the one half of a click the addon's own part runs on. Newer
+-- secure templates act only on the press or the release, chosen by the
+-- ActionButtonUseKeyDown setting; older ones act on every registered half.
+-- The name button listens to both so the macro always runs, and this keeps
+-- the marker and trade from running twice.
 local function IsActingHalfOfClick(isDown)
-    return (isDown and true or false) == (GetCVarBool("ActionButtonUseKeyDown") and true or false)
+    local isKeyDownSettingOn = GetCVarBool("ActionButtonUseKeyDown") and true or false
+    return (isDown and true or false) == isKeyDownSettingOn
 end
 
 -- Runs after the secure part of a name cell click. Left: the macro has just
@@ -203,16 +213,19 @@ end
 local function OnNameButtonPostClick(nameButton, mouseButton, isDown)
     if not IsActingHalfOfClick(isDown) then return end
     local row = nameButton:GetParent().boundRow
-    if not row or not row.name or not row.guid then return end
+    if not row or not row.name then return end
     if mouseButton == "LeftButton" then
-        -- The macro targets by name; never mark or trade someone else if it
-        -- did not land on this member.
-        if UnitGUID("target") ~= row.guid then return end
+        -- The macro targets by name, and /target also takes partial names;
+        -- never mark or trade someone else if it did not land on this member.
+        if not row.guid or UnitGUID("target") ~= row.guid then
+            PrintWindowMessage("could not target " .. row.name)
+            return
+        end
         if GetRaidTargetIndex("target") ~= SQUARE_RAID_TARGET_INDEX then
             SetRaidTarget("target", SQUARE_RAID_TARGET_INDEX)
         end
         InitiateTrade("target")
-    elseif mouseButton == "RightButton" then
+    elseif mouseButton == "RightButton" and row.guid then
         local unit = FindRaidUnitByGuid(row.guid)
         if unit then
             UnitPopup_OpenMenu("RAID", { unit = unit, name = row.name })
@@ -267,7 +280,8 @@ local function CreateRowFrame(rowIndex)
     local nameButton = CreateFrame("Button", nil, rowFrame, "SecureActionButtonTemplate")
     nameButton:SetPoint("LEFT", columnLayout.name.left, 0)
     nameButton:SetSize(columnLayout.name.width, ROW_HEIGHT)
-    nameButton:RegisterForClicks("LeftButtonUp", "LeftButtonDown", "RightButtonUp", "RightButtonDown")
+    nameButton:RegisterForClicks("LeftButtonUp", "LeftButtonDown",
+        "RightButtonUp", "RightButtonDown")
     nameButton:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     nameButton.text = nameButton:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     nameButton.text:SetAllPoints()
@@ -434,11 +448,19 @@ function MagePortalSeller.OpenMainWindow()
     mainWindow:Show()
 end
 
--- Catches up on a table redraw that combat held back.
+-- Catches up on a table redraw that combat held back, and drops a window
+-- being dragged when combat starts.
 local combatEndFrame = CreateFrame("Frame")
 combatEndFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
-combatEndFrame:SetScript("OnEvent", function()
-    if isRedrawPendingAfterCombat then MagePortalSeller.RefreshWindows() end
+-- Fires just before combat lockdown starts: the last moment a drag in
+-- progress can still be dropped.
+combatEndFrame:RegisterEvent("PLAYER_REGEN_DISABLED")
+combatEndFrame:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        FinishWindowDrag()
+    elseif isRedrawPendingAfterCombat then
+        MagePortalSeller.RefreshWindows()
+    end
 end)
 
 -- The saved position is read once the saved variables are loaded.

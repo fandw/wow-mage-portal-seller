@@ -16,8 +16,8 @@ title:SetText("Mage Portal Seller")
 
 local hint = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 hint:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
-hint:SetText("One term per line (quick whispers: one sentence per line). Changes save "
-    .. "when you click out of a box. Veto beats buy markers; buy markers beat weak block.")
+hint:SetText("One entry per line. Changes save when you click out of a box. "
+    .. "Veto beats buy markers; buy markers beat weak block.")
 
 -- One function per control that copies its saved value into it; OnShow runs
 -- them all so edits made through slash commands appear.

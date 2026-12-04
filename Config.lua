@@ -79,7 +79,6 @@ function Config.ParseTermList(text)
     return terms
 end
 
--- The reverse of ParseTermList, for filling a list box.
 -- Turns the quick whispers box into a sentence list: one sentence per line,
 -- trimmed, blank lines and exact repeats dropped. Unlike ParseTermList it
 -- keeps case and punctuation, because each line is whispered as typed.
@@ -96,6 +95,7 @@ function Config.ParseSentenceList(text)
     return sentences
 end
 
+-- The reverse of ParseTermList, for filling a list box.
 function Config.FormatTermList(terms)
     return table.concat(terms, "\n")
 end

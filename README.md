@@ -74,7 +74,9 @@ Quick actions on a row:
 
 - **Left click a name**: targets them, puts the square raid marker on them
   (moving it off whoever had it; needs raid leader or assistant) and opens
-  a trade. Out of trade range you only get the target and the marker.
+  a trade. Out of trade range you only get the target and the marker. If
+  the target does not land on that member, nothing else happens and chat
+  says "could not target <name>".
 - **Right click a name**: the game's usual player menu. Entries the game
   protects, such as Set Focus, may answer "interface action failed" because
   an addon opened the menu.
